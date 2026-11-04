@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- Restoring a backup no longer fails on databases that still contain historical duplicate captures: the content-hash backfill now skips rows whose hash already belongs to another row instead of aborting the restore. Duplicate rows are left untouched, never deleted
+- A failure while merging a restored backup into the live database is now reported as a restore failure (with a diagnostic log) instead of misleadingly claiming the backup database could not be read
+
+---
+
 ## v0.11.0 — 2026-11-02
 
 ### New

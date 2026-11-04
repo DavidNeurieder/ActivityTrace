@@ -136,7 +136,18 @@ object EncryptedBackupExporter {
             }
 
             onProgress(ExportStatus.Progress(context.getString(R.string.progress_merging_backup)))
-            val imported = BackupImporter.importStreaming(restoredSqlite, dao)
+            // The backup file itself has been decrypted and validated above, so a
+            // failure while merging is a live-database problem, not an unreadable
+            // backup. Do not let the outer SQLiteException branch mislabel it.
+            val imported = try {
+                BackupImporter.importStreaming(restoredSqlite, dao)
+            } catch (e: Exception) {
+                ExportErrorLogger.saveErrorLog(context, "encrypted database restore merge", e)
+                return@withContext RestoreResult.Failed(
+                    context.getString(R.string.restore_failed),
+                    e,
+                )
+            }
             RestoreResult.Success(imported)
         } catch (e: GeneralSecurityException) {
             RestoreResult.InvalidBackup(context.getString(R.string.restore_invalid_backup))

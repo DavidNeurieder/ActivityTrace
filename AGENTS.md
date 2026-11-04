@@ -73,6 +73,7 @@ python3 build_and_test.py   # automate full CI workflow
 - Compose reports at `app/build/reports/`
 - Search results and statistics share one `SearchCriteria` definition, but execute independently: `SearchEngine.results()` is paged (50/page) while `SearchEngine.statistics()` runs `COUNT`/`GROUP BY` aggregates in SQLite over every matching row (`CaptureDao.filterWhere` is the single WHERE builder). Never compute statistics from the loaded result list, and never add a `LIMIT` to an aggregate query
 - Statistics are gated on `showStats` and keyed on criteria only (not `offset`), so scrolling does not recompute them; `ui/StatisticsScreen.kt` is a pure renderer of `SearchStatistics`
+- Content-hash backfill is shared (`ContentHashBackfiller`): both the background worker and the restore path skip rows whose computed hash already belongs to another row. Historical duplicate captures keep a NULL hash and are never deleted; do not make this path throw on `SQLiteConstraintException`, or restore breaks for upgraded databases
 - FTS5 is unavailable under Robolectric (`no such module: fts5`), so full-stack statistics with keywords are covered by instrumented tests (`store/SearchStatisticsTest.kt`); unit tests cover the filter-only path against an in-memory Room DB and assert the aggregate SQL shape with MockK
 - PRs and tags used for release; no APK uploads (F-Droid builds from source)
 

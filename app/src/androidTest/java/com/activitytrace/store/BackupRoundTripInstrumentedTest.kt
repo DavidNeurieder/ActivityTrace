@@ -58,6 +58,7 @@ class BackupRoundTripInstrumentedTest {
     fun exportCsvAndImportSqliteRoundTrip() {
         runBlocking {
             val dao = ActivityTraceDatabase.getInstance(context).captureDao()
+            val now = System.currentTimeMillis()
 
             dao.insert(
                 CapturedItem(
@@ -66,7 +67,7 @@ class BackupRoundTripInstrumentedTest {
                     appName = null,
                     contentType = "text",
                     category = null,
-                    timestamp = 10000L,
+                    timestamp = now - 4_000L,
                     metadata = null,
                 )
             )
@@ -77,7 +78,7 @@ class BackupRoundTripInstrumentedTest {
                     appName = null,
                     contentType = "notification",
                     category = null,
-                    timestamp = 20000L,
+                    timestamp = now - 3_000L,
                     metadata = null,
                 )
             )
@@ -116,11 +117,11 @@ class BackupRoundTripInstrumentedTest {
                 )
                 db.execSQL(
                     "INSERT INTO captured_items (text, app_package, app_name, content_type, category, timestamp, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    arrayOf<Any?>("new item a", "com.new", "NewApp", "text", null, 30000L, null),
+                    arrayOf<Any?>("new item a", "com.new", "NewApp", "text", null, now - 2_000L, null),
                 )
                 db.execSQL(
                     "INSERT INTO captured_items (text, app_package, app_name, content_type, category, timestamp, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    arrayOf<Any?>("new item b", "com.new2", "NewApp2", "text", null, 40000L, null),
+                    arrayOf<Any?>("new item b", "com.new2", "NewApp2", "text", null, now - 1_000L, null),
                 )
             }
 
@@ -167,7 +168,10 @@ class BackupRoundTripInstrumentedTest {
                         appName = null,
                         contentType = "text",
                         category = null,
-                        timestamp = i.toLong(),
+                        // Recent timestamps: retention cleanup deletes anything
+                        // older than the configured retention window, and a 1970
+                        // timestamp made this test order-dependent.
+                        timestamp = System.currentTimeMillis() - i * 1_000L,
                         metadata = null,
                     )
                 )

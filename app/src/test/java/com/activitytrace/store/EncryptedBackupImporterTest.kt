@@ -41,6 +41,7 @@ class EncryptedBackupImporterTest {
     fun tearDown() {
         File(context.cacheDir, "encrypted_import").deleteRecursively()
         File(context.cacheDir, "encrypted_export").deleteRecursively()
+        File(context.filesDir, "export_errors").deleteRecursively()
     }
 
     private fun encryptedBackupBytes(): ByteArray {
@@ -127,5 +128,27 @@ class EncryptedBackupImporterTest {
     fun `empty password export returns an error without touching the database`() = runTest {
         val result = EncryptedBackupExporter.export(context, CharArray(0))
         assertTrue(result is ExportStatus.Error)
+    }
+
+    @Test
+    fun `live database failure while merging is not reported as an unreadable backup`() = runTest {
+        stubBackupBytes(encryptedBackupBytes())
+        coEvery { dao.getNullHashBatch(any()) } throws
+            android.database.sqlite.SQLiteException("live database is busy")
+
+        val result = EncryptedBackupExporter.import(context, backupUri, password, dao)
+
+        assertTrue("expected Failed, was $result", result is RestoreResult.Failed)
+    }
+
+    @Test
+    fun `insert failure while merging is not reported as an unreadable backup`() = runTest {
+        stubBackupBytes(encryptedBackupBytes())
+        coEvery { dao.insertAll(any()) } throws
+            android.database.sqlite.SQLiteConstraintException("live database conflict")
+
+        val result = EncryptedBackupExporter.import(context, backupUri, password, dao)
+
+        assertTrue("expected Failed, was $result", result is RestoreResult.Failed)
     }
 }

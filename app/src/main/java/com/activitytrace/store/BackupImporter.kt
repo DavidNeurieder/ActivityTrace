@@ -175,16 +175,11 @@ object BackupImporter {
         return tempFile
     }
 
-    internal const val BACKFILL_BATCH_SIZE = 500
-
-    internal suspend fun backfillContentHashes(dao: CaptureDao) {
-        while (true) {
-            val batch = dao.getNullHashBatch(BACKFILL_BATCH_SIZE)
-            if (batch.isEmpty()) break
-            for (row in batch) {
-                val hash = ContentHasher.hash(row.appPackage, row.contentType, row.text)
-                dao.setContentHash(row.id, hash)
-            }
-        }
-    }
+    /**
+     * Backfills NULL content hashes before a merge, delegating to the shared
+     * conflict-tolerant [ContentHashBackfiller]. Returns the number of rows
+     * that received a hash.
+     */
+    internal suspend fun backfillContentHashes(dao: CaptureDao): Int =
+        ContentHashBackfiller.backfill(dao)
 }

@@ -76,6 +76,7 @@ import com.activitytrace.store.BackupImporter
 import com.activitytrace.store.DataExporter
 import com.activitytrace.store.DatabaseExporter
 import com.activitytrace.store.EncryptedBackupExporter
+import com.activitytrace.store.ExportErrorLogger
 import com.activitytrace.store.ExportStatus
 import com.activitytrace.store.RestoreResult
 import com.activitytrace.store.RetentionCleanupWorker
@@ -551,7 +552,8 @@ private fun DataSection(
                         } else {
                             onExportStatus(ExportStatus.Info(context.getString(R.string.no_new_items)))
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        ExportErrorLogger.saveErrorLog(context, "plaintext database restore", e)
                         onExportStatus(ExportStatus.Error(context.getString(R.string.import_failed)))
                     }
                 }
