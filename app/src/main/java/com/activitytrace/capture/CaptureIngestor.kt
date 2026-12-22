@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 
 object CaptureIngestor {
     internal var db: ActivityTraceDatabase? = null
+    private var appContext: Context? = null
     private const val TAG = "CaptureIngestor"
     private const val DEDUP_COOLDOWN_MS = 2000L
 
@@ -43,6 +44,7 @@ object CaptureIngestor {
     }
 
     fun init(ctx: Context) {
+        appContext = ctx.applicationContext
         db = ActivityTraceDatabase.getInstance(ctx.applicationContext)
         CoroutineScope(Dispatchers.IO).launch {
             reloadBlockedApps()
@@ -111,6 +113,11 @@ object CaptureIngestor {
                 )
             ) ?: return@ingest
             if (id == -1L) return@ingest
+            val context = appContext
+            val source = CaptureDiagnostics.sourceForContentType(contentType)
+            if (context != null && source != null) {
+                CaptureDiagnostics.record(context, source)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to ingest item (type=$contentType, pkg=$appPackage)", e)
         }

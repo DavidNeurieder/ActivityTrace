@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +42,9 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -48,8 +52,11 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +71,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,6 +95,8 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -100,6 +110,8 @@ import com.activitytrace.R
 import com.activitytrace.model.BlockedApp
 import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.model.CapturedItem
+import com.activitytrace.model.SavedSearch
+import com.activitytrace.search.DateRanges
 import com.activitytrace.search.QueryParser
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -107,7 +119,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -127,6 +139,7 @@ fun SearchScreen(
     val loadingMore by viewModel.loadingMore.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
     val searchHistoryEnabled by viewModel.searchHistoryEnabled.collectAsState()
+    val savedSearches by viewModel.savedSearches.collectAsState()
     val keywords = remember(query) {
         if (query.isBlank()) {
             emptyList()
@@ -142,6 +155,12 @@ fun SearchScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var searchFocused by remember { mutableStateOf(false) }
     var contextMenuTarget by remember { mutableStateOf<CapturedItem?>(null) }
+    var showSaveSearchDialog by remember { mutableStateOf(false) }
+    var showManageSearchesDialog by remember { mutableStateOf(false) }
+    var savedSearchName by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<SavedSearch?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -248,6 +267,49 @@ fun SearchScreen(
                 Spacer(Modifier.height(4.dp))
             }
 
+            if (query.isNotBlank() || savedSearches.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (query.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                savedSearchName = query
+                                showSaveSearchDialog = true
+                            },
+                        ) {
+                            Text(stringResource(R.string.saved_search_save))
+                        }
+                    }
+                    savedSearches.forEach { saved ->
+                        AssistChip(
+                            onClick = { viewModel.applySavedSearch(saved) },
+                            label = { Text(saved.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = if (saved.isPinned) {
+                                {
+                                    Icon(
+                                        Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    if (savedSearches.isNotEmpty()) {
+                        TextButton(onClick = { showManageSearchesDialog = true }) {
+                            Text(stringResource(R.string.saved_searches_manage))
+                        }
+                    }
+                }
+            }
+
             val distinctApps = remember(results) { viewModel.getDistinctAppPackages() }
             Row(
                 modifier = Modifier
@@ -279,6 +341,7 @@ fun SearchScreen(
                     onThisWeek = { viewModel.quickDateFilterThisWeek() },
                     onThisMonth = { viewModel.quickDateFilterThisMonth() },
                     onClear = { viewModel.setDateFilter(null) },
+                    onPickDay = { showDatePicker = true },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -363,6 +426,157 @@ fun SearchScreen(
                     }
                 }
             }
+        }
+
+        if (showDatePicker) {
+            val datePickerState = rememberDatePickerState(
+                initialSelectedDateMillis = dateFilter
+                    ?.let { DateRanges.pickerMillisForLocal(it.first) },
+            )
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            datePickerState.selectedDateMillis?.let { selected ->
+                                viewModel.setDateFilter(
+                                    DateRanges.dayRangeForPickerMillis(selected),
+                                )
+                            }
+                            showDatePicker = false
+                        },
+                    ) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
+
+        if (showSaveSearchDialog) {
+            AlertDialog(
+                onDismissRequest = { showSaveSearchDialog = false },
+                title = { Text(stringResource(R.string.saved_search_save_title)) },
+                text = {
+                    OutlinedTextField(
+                        value = savedSearchName,
+                        onValueChange = { savedSearchName = it },
+                        label = { Text(stringResource(R.string.saved_search_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("saved_search_name"),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = savedSearchName.isNotBlank(),
+                        onClick = {
+                            viewModel.saveCurrentSearch(savedSearchName)
+                            showSaveSearchDialog = false
+                        },
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSaveSearchDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (showManageSearchesDialog) {
+            AlertDialog(
+                onDismissRequest = { showManageSearchesDialog = false },
+                title = { Text(stringResource(R.string.saved_searches_title)) },
+                text = {
+                    Column {
+                        if (savedSearches.isEmpty()) {
+                            Text(stringResource(R.string.saved_searches_empty))
+                        }
+                        savedSearches.forEach { saved ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = saved.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            renameTarget = saved
+                                            renameText = saved.name
+                                        },
+                                )
+                                IconButton(onClick = { viewModel.toggleSavedSearchPin(saved) }) {
+                                    Icon(
+                                        imageVector = if (saved.isPinned) {
+                                            Icons.Default.Bookmark
+                                        } else {
+                                            Icons.Default.BookmarkBorder
+                                        },
+                                        contentDescription = stringResource(
+                                            if (saved.isPinned) R.string.saved_search_unpin else R.string.saved_search_pin,
+                                        ),
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.deleteSavedSearch(saved) }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = stringResource(R.string.saved_search_delete),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showManageSearchesDialog = false }) {
+                        Text(stringResource(R.string.done))
+                    }
+                },
+            )
+        }
+
+        renameTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { renameTarget = null },
+                title = { Text(stringResource(R.string.saved_search_rename_title)) },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text(stringResource(R.string.saved_search_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = renameText.isNotBlank(),
+                        onClick = {
+                            viewModel.renameSavedSearch(target, renameText)
+                            renameTarget = null
+                        },
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameTarget = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
 
         if (contextMenuTarget != null) {
@@ -494,13 +708,19 @@ private fun DateFilterDropdown(
     onThisWeek: () -> Unit,
     onThisMonth: () -> Unit,
     onClear: () -> Unit,
+    onPickDay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selectedDay = selected?.let { DateRanges.singleDayOf(it) }
+    val locale = LocalLocale.current.platformLocale
     val selectedLabel = when {
         selected == null -> stringResource(R.string.filter_all_time)
         isTodayFilter(selected) -> stringResource(R.string.date_today)
         isThisWeekFilter(selected) -> stringResource(R.string.date_this_week)
         isThisMonthFilter(selected) -> stringResource(R.string.date_this_month)
+        selectedDay != null -> selectedDay.format(
+            java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale),
+        )
         else -> stringResource(R.string.filter_all_time)
     }
     var expanded by remember { mutableStateOf(false) }
@@ -532,6 +752,10 @@ private fun DateFilterDropdown(
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.date_this_month)) },
                 onClick = { onThisMonth(); expanded = false },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.date_pick_day)) },
+                onClick = { onPickDay(); expanded = false },
             )
         }
     }

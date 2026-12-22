@@ -135,6 +135,8 @@ fun SettingsScreen(
                 onBlockedAppsClick = onNavigateToBlockedApps,
             )
             Spacer(Modifier.height(24.dp))
+            CaptureDiagnosticsSection(context)
+            Spacer(Modifier.height(24.dp))
             DemoDataSection(onNavigate = onNavigateToDemoData)
             Spacer(Modifier.height(24.dp))
             PrivacySection()

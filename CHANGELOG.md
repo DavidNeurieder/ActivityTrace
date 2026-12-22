@@ -1,13 +1,19 @@
 # Changelog
 
-## Unreleased
+## v0.12.0 — 2026-12-22
 
 ### New
+- Saved searches: save the current query, then run, pin, rename or delete it from the search screen
 - Recent searches: the last 20 executed queries are kept on-device and offered when the search field is focused and empty. History can be cleared or disabled, and query text is never logged
-- Pause capture: a switch in Settings stops new notification, accessibility and file-indexing captures without touching existing data or retention
+- Pause capture: a switch in Settings (and a Quick Settings tile) stops new notification, accessibility and file-indexing captures without touching existing data or retention
+- Capture diagnostics: captured/bookmarked counts, database size, last capture per source and error-log count, without exposing captured content
+- Pick a day directly from the date filter
 
 ### Improvements
 - Search syntax: quoted `"exact phrases"`, `-term` / `-"phrase"` exclusions, and absolute `after:YYYY-MM-DD` / `before:YYYY-MM-DD` date bounds. Existing query syntax is unchanged, and exclusions apply identically to results and statistics
+
+### Technical
+- Database schema v11 adds a `saved_searches` table (migration `MIGRATION_10_11`)
 
 ### Fixes
 - Restoring a backup no longer fails on databases that still contain historical duplicate captures: the content-hash backfill now skips rows whose hash already belongs to another row instead of aborting the restore. Duplicate rows are left untouched, never deleted

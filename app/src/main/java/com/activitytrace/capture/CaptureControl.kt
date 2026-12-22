@@ -1,6 +1,8 @@
 package com.activitytrace.capture
 
+import android.content.ComponentName
 import android.content.Context
+import android.service.quicksettings.TileService
 
 /**
  * User-controlled pause for all capture sources. This is a privacy/control
@@ -20,5 +22,14 @@ object CaptureControl {
             .edit()
             .putBoolean(PREF_CAPTURE_PAUSED, paused)
             .apply()
+        try {
+            // Keep an installed Quick Settings tile in sync immediately.
+            TileService.requestListeningState(
+                context,
+                ComponentName(context, CaptureTileService::class.java),
+            )
+        } catch (_: Exception) {
+            // No tile installed / service unavailable: nothing to update.
+        }
     }
 }

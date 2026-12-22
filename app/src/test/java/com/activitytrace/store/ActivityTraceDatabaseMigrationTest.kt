@@ -144,6 +144,37 @@ class ActivityTraceDatabaseMigrationTest {
     }
 
     @Test
+    fun `MIGRATION_10_11 creates saved_searches without data loss`() {
+        helper.createDatabase(TEST_DB_10_11, 10).use { db ->
+            db.execSQL(
+                "INSERT INTO captured_items (text, app_package, content_type, timestamp, is_bookmarked) VALUES ('hello', 'com.test', 'screen', 1000, 0)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB_10_11, 11, true, ActivityTraceDatabase.MIGRATION_10_11)
+            .use { db ->
+                val rowCursor = db.query("SELECT COUNT(*) FROM captured_items")
+                rowCursor.moveToFirst()
+                assertEquals(1, rowCursor.getInt(0))
+                rowCursor.close()
+
+                val savedCursor = db.query("SELECT COUNT(*) FROM saved_searches")
+                savedCursor.moveToFirst()
+                assertEquals(0, savedCursor.getInt(0))
+                savedCursor.close()
+
+                db.execSQL(
+                    "INSERT INTO saved_searches (name, query, created_at, position, is_pinned) VALUES ('Work', 'in:slack', 1, 0, 0)"
+                )
+                val inserted = db.query("SELECT name, query FROM saved_searches")
+                inserted.moveToFirst()
+                assertEquals("Work", inserted.getString(0))
+                assertEquals("in:slack", inserted.getString(1))
+                inserted.close()
+            }
+    }
+
+    @Test
     fun `a failing migration leaves the original database fully usable`() {
         helper.createDatabase(TEST_DB_FAIL, 8).use { db ->
             db.execSQL(
@@ -212,6 +243,7 @@ class ActivityTraceDatabaseMigrationTest {
         const val TEST_DB_7_8 = "migration-test-7-8.db"
         const val TEST_DB_FAIL = "migration-test-failing.db"
         const val TEST_DB_9_10 = "migration-test-9-10.db"
+        const val TEST_DB_10_11 = "migration-test-10-11.db"
     }
 
     private fun createV5Database(): File {

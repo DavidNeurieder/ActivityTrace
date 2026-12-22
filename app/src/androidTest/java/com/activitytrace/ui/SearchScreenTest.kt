@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.activitytrace.model.CapturedItem
+import com.activitytrace.model.SavedSearch
+import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.search.SearchCriteria
 import com.activitytrace.search.SearchEngineApi
 import com.activitytrace.search.SearchPage
@@ -19,6 +21,7 @@ import com.activitytrace.search.SearchStatistics
 import com.activitytrace.search.StatisticsWindow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -273,5 +276,32 @@ class SearchScreenTest {
 
         assertTrue(searchEngine.searchCalls.contains("test" to 50))
         composeTestRule.onNodeWithText("51 results").assertExists()
+    }
+
+    @Test
+    fun savedSearchChipAppliesItsQuery() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val savedSearchDao = ActivityTraceDatabase.getInstance(app).savedSearchDao()
+        runBlocking {
+            savedSearchDao.clear()
+            savedSearchDao.insert(
+                SavedSearch(name = "Work", query = "in:slack", createdAt = 0L),
+            )
+        }
+        try {
+            val viewModel = createViewModel()
+            composeTestRule.setContent {
+                MaterialTheme {
+                    SearchScreen(viewModel, onNavigateToSettings = {})
+                }
+            }
+
+            composeTestRule.onNodeWithText("Work").performClick()
+            composeTestRule.waitForIdle()
+
+            assertTrue(viewModel.query.value == "in:slack")
+        } finally {
+            runBlocking { savedSearchDao.clear() }
+        }
     }
 }

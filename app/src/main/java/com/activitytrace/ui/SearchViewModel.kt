@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.activitytrace.model.CapturedItem
+import com.activitytrace.model.SavedSearch
 import com.activitytrace.search.SearchCriteria
 import com.activitytrace.search.SearchEngineApi
 import com.activitytrace.search.SearchHistory
@@ -20,6 +21,7 @@ import com.activitytrace.search.StatisticsWindow
 import com.activitytrace.search.dailyBucketCount
 import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.store.CaptureDao
+import com.activitytrace.store.SavedSearchDao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +94,9 @@ class SearchViewModel(
     private val _canOpenPackages = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val canOpenPackages = _canOpenPackages.asStateFlow()
 
+    private val _savedSearches = MutableStateFlow<List<SavedSearch>>(emptyList())
+    val savedSearches = _savedSearches.asStateFlow()
+
     private fun getCaptureDao(): CaptureDao? {
         return try {
             ActivityTraceDatabase.getInstance(getApplication()).captureDao()
@@ -101,7 +106,25 @@ class SearchViewModel(
         }
     }
 
+    private fun getSavedSearchDao(): SavedSearchDao? {
+        return try {
+            ActivityTraceDatabase.getInstance(getApplication()).savedSearchDao()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to get savedSearchDao", e)
+            null
+        }
+    }
+
     init {
+        viewModelScope.launch {
+            getSavedSearchDao()?.savedSearchesFlow()
+                ?.catch { e ->
+                    Log.e(TAG, "Saved searches flow failed", e)
+                    emit(emptyList())
+                }
+                ?.collect { _savedSearches.value = it }
+        }
+
         viewModelScope.launch {
             val persisted = if (debounceMillis > 0) _queryToPersist.debounce(500) else _queryToPersist
             persisted.collect { text ->
@@ -238,6 +261,63 @@ class SearchViewModel(
 
     fun selectRecentSearch(query: String) {
         onQueryChange(query)
+    }
+
+    fun applySavedSearch(search: SavedSearch) {
+        onQueryChange(search.query)
+    }
+
+    fun saveCurrentSearch(name: String) {
+        val query = _query.value.trim()
+        val trimmedName = name.trim()
+        if (query.isEmpty() || trimmedName.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val dao = getSavedSearchDao() ?: return@launch
+                dao.insert(
+                    SavedSearch(
+                        name = trimmedName,
+                        query = query,
+                        createdAt = System.currentTimeMillis(),
+                        position = dao.nextPosition(),
+                    ),
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save search", e)
+            }
+        }
+    }
+
+    fun deleteSavedSearch(search: SavedSearch) {
+        viewModelScope.launch {
+            try {
+                getSavedSearchDao()?.delete(search)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to delete saved search", e)
+            }
+        }
+    }
+
+    fun toggleSavedSearchPin(search: SavedSearch) {
+        viewModelScope.launch {
+            try {
+                getSavedSearchDao()?.update(search.copy(isPinned = !search.isPinned))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to pin saved search", e)
+            }
+        }
+    }
+
+    fun renameSavedSearch(search: SavedSearch, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                getSavedSearchDao()?.update(search.copy(name = trimmed))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to rename saved search", e)
+            }
+        }
     }
 
     fun removeRecentSearch(query: String) {

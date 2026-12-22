@@ -9,19 +9,21 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.activitytrace.model.BlockedApp
 import com.activitytrace.model.CapturedItem
+import com.activitytrace.model.SavedSearch
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
-    entities = [CapturedItem::class, BlockedApp::class],
+    entities = [CapturedItem::class, BlockedApp::class, SavedSearch::class],
     version = ActivityTraceDatabase.CURRENT_VERSION,
     exportSchema = true,
 )
 abstract class ActivityTraceDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
     abstract fun blockedAppDao(): BlockedAppDao
+    abstract fun savedSearchDao(): SavedSearchDao
 
     companion object {
-        const val CURRENT_VERSION = 10
+        const val CURRENT_VERSION = 11
         const val DB_NAME = "activity_trace.db"
         @Volatile
         private var INSTANCE: ActivityTraceDatabase? = null
@@ -93,7 +95,7 @@ abstract class ActivityTraceDatabase : RoomDatabase() {
             )
                 .openHelperFactory(factory)
                 .addCallback(SEED_DEFAULTS_CALLBACK)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
         }
 
@@ -248,6 +250,23 @@ abstract class ActivityTraceDatabase : RoomDatabase() {
         internal val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE captured_items ADD COLUMN demo_dataset_id TEXT DEFAULT NULL")
+            }
+        }
+
+        internal val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_searches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `query` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        `is_pinned` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
             }
         }
 

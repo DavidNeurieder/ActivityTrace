@@ -365,4 +365,18 @@ class SearchViewModelTest {
         assert(!viewModel.searchHistoryEnabled.value)
         assert(viewModel.recentSearches.value.isEmpty())
     }
+
+    @Test
+    fun `applying a saved search runs its query`() {
+        viewModel.applySavedSearch(
+            com.activitytrace.model.SavedSearch(
+                id = 1,
+                name = "Work",
+                query = "in:slack",
+                createdAt = 0,
+            ),
+        )
+
+        assert(viewModel.query.value == "in:slack")
+    }
 }
