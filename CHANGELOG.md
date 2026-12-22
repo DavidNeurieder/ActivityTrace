@@ -12,6 +12,12 @@
 ### Improvements
 - Search syntax: quoted `"exact phrases"`, `-term` / `-"phrase"` exclusions, and absolute `after:YYYY-MM-DD` / `before:YYYY-MM-DD` date bounds. Existing query syntax is unchanged, and exclusions apply identically to results and statistics
 
+### Security
+- Blocked-app filtering now applies immediately and fails closed until the policy has loaded
+- Restores from untrusted backups are bounded by file size, per-record size and row count; stale plaintext staging files are removed at startup
+- The home-screen widget hides captured text unless explicitly enabled, and an optional setting blocks screenshots and recent-apps previews
+- CSV exports neutralize spreadsheet formulas, clipboard copies are marked sensitive on Android 13+, and opening an indexed file validates its stored URI
+
 ### Technical
 - Database schema v11 adds a `saved_searches` table (migration `MIGRATION_10_11`)
 

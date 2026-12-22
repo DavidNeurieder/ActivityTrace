@@ -1,12 +1,14 @@
 New:
-- Saved searches: save, pin, rename and re-run frequent queries
-- Recent search history (clearable, can be disabled)
-- Pick a day directly from the date filter
-- Pause capture from Settings or a Quick Settings tile
-- Capture diagnostics: counts, storage use and last-capture times
+- Saved searches (save, pin, rename, re-run)
+- Recent search history
+- Pick a day from the date filter
+- Pause capture: Settings switch + Quick Settings tile
+- Capture diagnostics (counts, storage, last capture)
 
 Search:
-- "exact phrases", -exclude and after:/before: date bounds
+- "exact phrases", -exclude, after:/before: dates
 
-Fixes:
-- Backup restore works on databases with legacy duplicate captures
+Privacy:
+- Widget previews are opt-in; optional screenshot blocking
+- Blocked apps apply immediately
+- Bounded, safer backup restores with legacy duplicate fixes
