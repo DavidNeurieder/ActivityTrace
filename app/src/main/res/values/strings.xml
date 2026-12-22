@@ -28,6 +28,9 @@
     <string name="copied_to_clipboard">Copied to clipboard</string>
     <string name="open_app">Open app</string>
     <string name="clear_search">Clear search</string>
+    <string name="search_history_title">Recent searches</string>
+    <string name="search_history_clear">Clear</string>
+    <string name="search_history_remove">Remove from history</string>
     <string name="empty_no_results">No results for %1$s</string>
     <string name="empty_no_filter">No %1$s items captured yet</string>
     <string name="nothing_captured">No captured items yet</string>
@@ -56,6 +59,9 @@
     <string name="capture_status_summary_ok">Everything is working</string>
     <string name="capture_status_summary_partial">Capture is partially enabled</string>
     <string name="capture_status_summary_off">Capture isn\'t enabled yet</string>
+    <string name="capture_status_summary_paused">Capture is paused</string>
+    <string name="capture_pause_title">Pause capture</string>
+    <string name="capture_pause_description">Temporarily stop recording new activity. Existing data stays on this device.</string>
     <string name="capture_explanation_off">ActivityTrace needs access to your device to record your activity.</string>
     <string name="capture_explanation_partial">Some activity may not be recorded.</string>
     <string name="capture_notifications_missing">Notifications aren\'t being captured.</string>

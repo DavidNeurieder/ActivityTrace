@@ -29,6 +29,7 @@ class ActivityTraceNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (CaptureControl.isPaused(this)) return
         if (sbn.isOngoing) return
         val extras = sbn.notification.extras ?: return
         val text = extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()

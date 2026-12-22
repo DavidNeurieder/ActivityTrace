@@ -20,6 +20,7 @@ class FileIndexingWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        if (CaptureControl.isPaused(applicationContext)) return Result.success()
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val uriStrings = prefs.getStringSet(PREF_DIRECTORY_URIS, emptySet()) ?: emptySet()
         if (uriStrings.isEmpty()) return Result.success()

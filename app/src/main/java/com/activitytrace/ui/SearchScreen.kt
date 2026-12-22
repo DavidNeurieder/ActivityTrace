@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
@@ -124,6 +125,8 @@ fun SearchScreen(
     val statistics by viewModel.statistics.collectAsState()
     val hasMore by viewModel.hasMore.collectAsState()
     val loadingMore by viewModel.loadingMore.collectAsState()
+    val recentSearches by viewModel.recentSearches.collectAsState()
+    val searchHistoryEnabled by viewModel.searchHistoryEnabled.collectAsState()
     val keywords = remember(query) {
         if (query.isBlank()) emptyList() else QueryParser.parse(query).keywords
     }
@@ -187,6 +190,56 @@ fun SearchScreen(
                         },
                     )
                 }
+            }
+
+            val showHistory = searchFocused && query.isBlank() && searchHistoryEnabled && recentSearches.isNotEmpty()
+            if (showHistory) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.search_history_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { viewModel.clearRecentSearches() }) {
+                            Text(stringResource(R.string.search_history_clear))
+                        }
+                    }
+                    recentSearches.forEach { recent ->
+                        ListItem(
+                            headlineContent = { Text(recent, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = {
+                                Icon(Icons.Default.History, contentDescription = null)
+                            },
+                            trailingContent = {
+                                IconButton(onClick = { viewModel.removeRecentSearch(recent) }) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.search_history_remove),
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    searchFocused = false
+                                    viewModel.selectRecentSearch(recent)
+                                },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
             val distinctApps = remember(results) { viewModel.getDistinctAppPackages() }

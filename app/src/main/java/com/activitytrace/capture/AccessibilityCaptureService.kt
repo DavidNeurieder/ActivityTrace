@@ -45,6 +45,7 @@ class AccessibilityCaptureService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (CaptureControl.isPaused(this)) return
         val pkg = event.packageName?.toString() ?: PrivacyFilter.UNKNOWN_PACKAGE
         if (pkg == packageName) return
         if (!rateLimiter.tryAcquire()) return

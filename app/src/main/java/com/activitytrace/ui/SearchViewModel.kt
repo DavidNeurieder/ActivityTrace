@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.activitytrace.model.CapturedItem
 import com.activitytrace.search.SearchCriteria
 import com.activitytrace.search.SearchEngineApi
+import com.activitytrace.search.SearchHistory
 import com.activitytrace.search.SearchPage
 import com.activitytrace.search.SearchStatistics
 import com.activitytrace.search.StatisticsWindow
@@ -45,6 +46,16 @@ class SearchViewModel(
     private val _query = MutableStateFlow(prefs.getString("search_query", "") ?: "")
     val query = _query.asStateFlow()
     private val _queryToPersist = MutableStateFlow<String?>(null)
+
+    private val _recentSearches = MutableStateFlow(
+        SearchHistory.read(prefs.getString(SearchHistory.PREF_KEY, null)),
+    )
+    val recentSearches = _recentSearches.asStateFlow()
+
+    private val _searchHistoryEnabled = MutableStateFlow(
+        prefs.getBoolean(SearchHistory.PREF_ENABLED, true),
+    )
+    val searchHistoryEnabled = _searchHistoryEnabled.asStateFlow()
 
     private val _results = MutableStateFlow<List<CapturedItem>>(emptyList())
     val results = _results.asStateFlow()
@@ -92,13 +103,13 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            _queryToPersist
-                .debounce(500)
-                .collect { text ->
-                    if (text != null) {
-                        prefs.edit().putString("search_query", text).apply()
-                    }
+            val persisted = if (debounceMillis > 0) _queryToPersist.debounce(500) else _queryToPersist
+            persisted.collect { text ->
+                if (text != null) {
+                    prefs.edit().putString("search_query", text).apply()
+                    recordRecentSearch(text)
                 }
+            }
         }
 
         val baseInputs = combine(
@@ -213,6 +224,39 @@ class SearchViewModel(
         resetOffsetForNewSearch()
         _query.value = text
         _queryToPersist.value = text
+    }
+
+    private fun recordRecentSearch(text: String) {
+        if (!_searchHistoryEnabled.value) return
+        val normalized = text.trim()
+        if (normalized.isEmpty()) return
+        val updated = SearchHistory.record(_recentSearches.value, normalized)
+        if (updated == _recentSearches.value) return
+        _recentSearches.value = updated
+        prefs.edit().putString(SearchHistory.PREF_KEY, SearchHistory.write(updated)).apply()
+    }
+
+    fun selectRecentSearch(query: String) {
+        onQueryChange(query)
+    }
+
+    fun removeRecentSearch(query: String) {
+        val updated = SearchHistory.remove(_recentSearches.value, query)
+        _recentSearches.value = updated
+        prefs.edit().putString(SearchHistory.PREF_KEY, SearchHistory.write(updated)).apply()
+    }
+
+    fun clearRecentSearches() {
+        _recentSearches.value = emptyList()
+        prefs.edit().remove(SearchHistory.PREF_KEY).apply()
+    }
+
+    fun setSearchHistoryEnabled(enabled: Boolean) {
+        _searchHistoryEnabled.value = enabled
+        prefs.edit().putBoolean(SearchHistory.PREF_ENABLED, enabled).apply()
+        if (!enabled) {
+            clearRecentSearches()
+        }
     }
 
     fun setContentTypeFilter(type: String?) {

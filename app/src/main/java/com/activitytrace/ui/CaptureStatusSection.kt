@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.activitytrace.R
 import com.activitytrace.capture.AccessibilityCaptureService
+import com.activitytrace.capture.CaptureControl
 import com.activitytrace.store.ActivityTraceDatabase
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emptyFlow
@@ -72,12 +74,14 @@ fun CaptureStatusSection(
 ) {
     var notificationGranted by remember { mutableStateOf(false) }
     var accessibilityGranted by remember { mutableStateOf(false) }
+    var capturePaused by remember { mutableStateOf(CaptureControl.isPaused(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             notificationGranted = isNotificationListenerGranted(context)
             accessibilityGranted = isAccessibilityServiceGranted(context)
+            capturePaused = CaptureControl.isPaused(context)
         }
     }
 
@@ -94,11 +98,13 @@ fun CaptureStatusSection(
     val noneEnabled = !anyEnabled
 
     val summaryColor = when {
+        capturePaused -> MaterialTheme.colorScheme.onSurfaceVariant
         fullyEnabled -> MaterialTheme.colorScheme.primary
         anyEnabled -> Color(0xFFE0A100)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val summaryText = when {
+        capturePaused -> stringResource(R.string.capture_status_summary_paused)
         fullyEnabled -> stringResource(R.string.capture_status_summary_ok)
         noneEnabled -> stringResource(R.string.capture_status_summary_off)
         else -> stringResource(R.string.capture_status_summary_partial)
@@ -127,6 +133,33 @@ fun CaptureStatusSection(
                     fontWeight = FontWeight.Medium,
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.capture_pause_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.capture_pause_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = capturePaused,
+                    onCheckedChange = { paused ->
+                        CaptureControl.setPaused(context, paused)
+                        capturePaused = paused
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider()
             Spacer(Modifier.height(12.dp))
             StatusRow(
                 label = stringResource(R.string.capture_screen_activity),

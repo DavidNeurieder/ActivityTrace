@@ -30,6 +30,7 @@ class SearchViewModelTest {
     private val editor = mockk<SharedPreferences.Editor>(relaxed = true).also {
         every { it.putString(any(), any()) } returns it
         every { it.putBoolean(any(), any()) } returns it
+        every { it.remove(any()) } returns it
     }
     private lateinit var dispatcher: TestDispatcher
     private lateinit var viewModel: SearchViewModel
@@ -49,6 +50,8 @@ class SearchViewModelTest {
         every { app.getSharedPreferences("activity_trace", Context.MODE_PRIVATE) } returns prefs
         every { prefs.getString("search_query", "") } returns ""
         every { prefs.getString("content_type_filter", null) } returns null
+        every { prefs.getString("search_history_json", null) } returns null
+        every { prefs.getBoolean("search_history_enabled", true) } returns true
         every { prefs.getBoolean("bookmarked_filter", false) } returns false
         every { prefs.getBoolean("show_stats", false) } returns false
         every { prefs.edit() } returns editor
@@ -324,5 +327,42 @@ class SearchViewModelTest {
         viewModel.setShowStats(true)
 
         verify { searchEngine.statistics(match { it.dateRange == range }, any(), 7) }
+    }
+
+    @Test
+    fun `records recent search when history is enabled`() {
+        viewModel.onQueryChange("hello world")
+
+        assert(viewModel.recentSearches.value.first() == "hello world")
+        verify { editor.putString("search_history_json", any()) }
+    }
+
+    @Test
+    fun `does not record blank or duplicate recent searches`() {
+        viewModel.onQueryChange("hello")
+        viewModel.onQueryChange("HELLO")
+        viewModel.onQueryChange("   ")
+
+        // Case-insensitive dedupe keeps the latest spelling at the front.
+        assert(viewModel.recentSearches.value == listOf("HELLO"))
+    }
+
+    @Test
+    fun `clearRecentSearches empties history`() {
+        viewModel.onQueryChange("hello")
+        viewModel.clearRecentSearches()
+
+        assert(viewModel.recentSearches.value.isEmpty())
+        verify { editor.remove("search_history_json") }
+    }
+
+    @Test
+    fun `disabling search history clears and stops recording`() {
+        viewModel.onQueryChange("hello")
+        viewModel.setSearchHistoryEnabled(false)
+        viewModel.onQueryChange("world")
+
+        assert(!viewModel.searchHistoryEnabled.value)
+        assert(viewModel.recentSearches.value.isEmpty())
     }
 }
