@@ -268,8 +268,8 @@ class SearchViewModel(
     }
 
     fun saveCurrentSearch(name: String) {
-        val query = _query.value.trim()
-        val trimmedName = name.trim()
+        val query = _query.value.trim().take(SavedSearch.MAX_QUERY_LENGTH)
+        val trimmedName = name.trim().take(SavedSearch.MAX_NAME_LENGTH)
         if (query.isEmpty() || trimmedName.isEmpty()) return
         viewModelScope.launch {
             try {
@@ -309,7 +309,7 @@ class SearchViewModel(
     }
 
     fun renameSavedSearch(search: SavedSearch, name: String) {
-        val trimmed = name.trim()
+        val trimmed = name.trim().take(SavedSearch.MAX_NAME_LENGTH)
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             try {

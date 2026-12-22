@@ -9,7 +9,6 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -90,6 +89,19 @@ class BackupImporterTest {
     }
 
     @Test
+    fun `importFromBackup rejects rows larger than the restore cap`() = runTest {
+        val dao = mockk<CaptureDao>()
+        coEvery { dao.getNullHashBatch(any()) } returns emptyList()
+        val file = createBackupDbWithText("x".repeat(BackupLimits.MAX_RESTORED_ROW_CHARS + 1))
+
+        val error = runCatching {
+            BackupImporter.importFromBackup(context, android.net.Uri.fromFile(file), dao)
+        }.exceptionOrNull()
+
+        assert(error is IllegalArgumentException) { "expected rejection, was $error" }
+    }
+
+    @Test
     fun `importFromBackup returns correct count when some items are duplicates`() = runTest {
         val dao = mockk<CaptureDao>()
         mockDao(dao)
@@ -129,6 +141,34 @@ class BackupImporterTest {
             )
         }
 
+        db.close()
+        return file
+    }
+
+    private fun createBackupDbWithText(text: String): File {
+        val file = File(context.cacheDir, "backup_test/oversized.db")
+        file.parentFile?.mkdirs()
+        file.delete()
+
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        db.execSQL(
+            """
+            CREATE TABLE captured_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                text TEXT NOT NULL,
+                app_package TEXT NOT NULL,
+                app_name TEXT,
+                content_type TEXT NOT NULL,
+                category TEXT,
+                timestamp INTEGER NOT NULL,
+                metadata TEXT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "INSERT INTO captured_items (text, app_package, app_name, content_type, category, timestamp, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            arrayOf<Any?>(text, "com.test", null, "text", null, 100L, null),
+        )
         db.close()
         return file
     }

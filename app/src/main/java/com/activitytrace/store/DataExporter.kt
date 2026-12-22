@@ -113,11 +113,15 @@ object DataExporter {
 
     private fun escapeCsvField(value: String?): String {
         if (value == null) return ""
-        val needsQuoting = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')
+        // Neutralize spreadsheet formula injection: captured text is
+        // attacker-influenced (any app can post a notification).
+        val neutralized = if (value.isNotEmpty() && value[0] in "=+-@\t\r") "'$value" else value
+        val needsQuoting = neutralized.contains(',') || neutralized.contains('"') ||
+            neutralized.contains('\n') || neutralized.contains('\r')
         return if (needsQuoting) {
-            "\"${value.replace("\"", "\"\"")}\""
+            "\"${neutralized.replace("\"", "\"\"")}\""
         } else {
-            value
+            neutralized
         }
     }
 
@@ -135,28 +139,26 @@ object DataExporter {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             put(MediaStore.Downloads.MIME_TYPE, mimeType)
             put(MediaStore.Downloads.RELATIVE_PATH, "Download/ActivityTrace")
-            if (Build.VERSION.SDK_INT >= 30) {
-                put("is_pending", 1)
-            }
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             contentValues,
         ) ?: return false
 
-        if (!writeContent(context.contentResolver.openOutputStream(uri), content)) return false
-
-        if (Build.VERSION.SDK_INT >= 30) {
-            val finalValues = ContentValues().apply { put("is_pending", 0) }
-            try {
-                context.contentResolver.update(uri, finalValues, null, null)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to finalize MediaStore item, deleting pending row", e)
+        try {
+            if (!writeContent(context.contentResolver.openOutputStream(uri), content)) {
                 context.contentResolver.delete(uri, null, null)
                 return false
             }
+            val finalValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            context.contentResolver.update(uri, finalValues, null, null)
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to write MediaStore item, deleting pending row", e)
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            return false
         }
-        return true
     }
 
     private fun writeViaLegacyApi(fileName: String, content: String): Boolean {

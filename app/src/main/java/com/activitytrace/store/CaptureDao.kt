@@ -52,6 +52,9 @@ interface CaptureDao {
     @Query("SELECT * FROM captured_items ORDER BY timestamp DESC")
     suspend fun getAllItems(): List<CapturedItem>
 
+    @Query("SELECT * FROM captured_items ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentItems(limit: Int): List<CapturedItem>
+
     @Query("DELETE FROM captured_items WHERE timestamp < :cutoff AND is_bookmarked = 0")
     suspend fun deleteOlderThan(cutoff: Long)
 

@@ -121,22 +121,24 @@ object DatabaseExporter {
             put(MediaStore.Downloads.DISPLAY_NAME, displayName)
             put(MediaStore.Downloads.MIME_TYPE, mimeType)
             put(MediaStore.Downloads.RELATIVE_PATH, "Download/ActivityTrace")
-            if (Build.VERSION.SDK_INT >= 30) {
-                put("is_pending", 1)
-            }
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             contentValues,
         ) ?: throw RuntimeException("Failed to create MediaStore entry")
 
-        context.contentResolver.openOutputStream(uri)?.use { output ->
-            write(output)
-        } ?: throw RuntimeException("Failed to open output stream")
+        try {
+            context.contentResolver.openOutputStream(uri)?.use { output ->
+                write(output)
+            } ?: throw RuntimeException("Failed to open output stream")
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            val finalValues = ContentValues().apply { put("is_pending", 0) }
+            val finalValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             context.contentResolver.update(uri, finalValues, null, null)
+        } catch (e: Exception) {
+            // Never leave a half-written (or pending) export behind.
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            throw e
         }
     }
 
@@ -159,24 +161,25 @@ object DatabaseExporter {
             put(MediaStore.Downloads.DISPLAY_NAME, "activity_trace.sqlite")
             put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
             put(MediaStore.Downloads.RELATIVE_PATH, "Download/ActivityTrace")
-            if (Build.VERSION.SDK_INT >= 30) {
-                put("is_pending", 1)
-            }
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             contentValues,
         ) ?: throw RuntimeException("Failed to create MediaStore entry")
 
-        context.contentResolver.openOutputStream(uri)?.use { output ->
-            FileInputStream(file).use { input ->
-                input.copyTo(output)
-            }
-        } ?: throw RuntimeException("Failed to open output stream")
+        try {
+            context.contentResolver.openOutputStream(uri)?.use { output ->
+                FileInputStream(file).use { input ->
+                    input.copyTo(output)
+                }
+            } ?: throw RuntimeException("Failed to open output stream")
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            val finalValues = ContentValues().apply { put("is_pending", 0) }
+            val finalValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             context.contentResolver.update(uri, finalValues, null, null)
+        } catch (e: Exception) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            throw e
         }
     }
 

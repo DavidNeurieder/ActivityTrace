@@ -19,4 +19,9 @@ data class SavedSearch(
     val position: Int = 0,
     @ColumnInfo(name = "is_pinned")
     val isPinned: Boolean = false,
-)
+) {
+    companion object {
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_QUERY_LENGTH = 512
+    }
+}

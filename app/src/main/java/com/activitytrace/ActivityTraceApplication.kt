@@ -6,6 +6,7 @@ import com.activitytrace.search.SearchEngine
 import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.store.ContentHashBackfillWorker
 import com.activitytrace.store.RetentionCleanupWorker
+import java.io.File
 
 class ActivityTraceApplication : Application() {
     var searchEngine: SearchEngine? = null
@@ -15,6 +16,7 @@ class ActivityTraceApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        cleanupStaleExportDirectories()
         try {
             System.loadLibrary("sqlcipher")
             CaptureIngestor.init(this)
@@ -26,6 +28,17 @@ class ActivityTraceApplication : Application() {
             searchEngine = SearchEngine(captureDao!!)
         } catch (_: Throwable) {
             // DB, keystore, or native lib unavailable; search will be unavailable until app restart
+        }
+    }
+
+    /**
+     * Export/restore staging directories can contain plaintext database copies
+     * if a previous run was killed. They are only valid while an operation is in
+     * flight, so drop them on process start.
+     */
+    private fun cleanupStaleExportDirectories() {
+        listOf("encrypted_export", "encrypted_import", "export_temp", "import_temp").forEach { name ->
+            runCatching { File(cacheDir, name).deleteRecursively() }
         }
     }
 

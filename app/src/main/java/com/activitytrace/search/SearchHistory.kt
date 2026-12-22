@@ -14,7 +14,10 @@ object SearchHistory {
     fun read(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
-            decodeJsonStringArray(raw).map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_ENTRIES)
+            decodeJsonStringArray(raw)
+                .map { it.trim().take(QueryParser.MAX_QUERY_LENGTH) }
+                .filter { it.isNotEmpty() }
+                .take(MAX_ENTRIES)
         } catch (_: Exception) {
             emptyList()
         }
@@ -25,7 +28,7 @@ object SearchHistory {
 
     /** Adds [query] to the front, deduped case-insensitively, newest-first. */
     fun record(existing: List<String>, query: String, maxEntries: Int = MAX_ENTRIES): List<String> {
-        val normalized = query.trim()
+        val normalized = query.trim().take(QueryParser.MAX_QUERY_LENGTH)
         if (normalized.isEmpty()) return existing.take(maxEntries)
         val withoutDuplicate = existing.filterNot { it.equals(normalized, ignoreCase = true) }
         return listOf(normalized) + withoutDuplicate.take((maxEntries - 1).coerceAtLeast(0))

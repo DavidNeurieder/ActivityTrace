@@ -118,7 +118,10 @@ class FtsSearchTest {
             limit = 2,
         ).first()
 
-        assertEquals(listOf(4L, 3L), candidates.map { it.item.timestamp })
+        assertEquals(
+            listOf("meeting notes four", "meeting notes three"),
+            candidates.map { it.item.text },
+        )
     }
 
     @Test
@@ -196,6 +199,10 @@ class FtsSearchTest {
         items.forEach { dao.insert(it) }
     }
 
+    // Retention cleanup deletes anything older than the configured window, so
+    // fixtures must be recent; the offset keeps their relative order intact.
+    private val baseTimestamp = System.currentTimeMillis() - 1_000_000L
+
     private fun item(
         text: String,
         appPackage: String,
@@ -205,7 +212,7 @@ class FtsSearchTest {
         text = text,
         appPackage = appPackage,
         contentType = contentType,
-        timestamp = timestamp,
+        timestamp = baseTimestamp + timestamp,
         contentHash = ContentHasher.hash(appPackage, contentType, text),
     )
 
@@ -220,7 +227,7 @@ class FtsSearchTest {
         appPackage = appPackage,
         appName = appName,
         contentType = contentType,
-        timestamp = timestamp,
+        timestamp = baseTimestamp + timestamp,
         contentHash = ContentHasher.hash(appPackage, contentType, text),
     )
 }

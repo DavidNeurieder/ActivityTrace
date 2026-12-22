@@ -10,6 +10,8 @@ import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.store.ContentHasher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 object CaptureIngestor {
@@ -24,8 +26,8 @@ object CaptureIngestor {
         }
     }
 
-    private val blockedApps = mutableSetOf<String>()
-    private var blockedAppsLoaded = false
+    internal val blockedAppPolicy = BlockedAppPolicy()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Suppress("DEPRECATION")
     fun resolveAppName(context: Context, pkg: String): String? {
@@ -46,8 +48,13 @@ object CaptureIngestor {
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
         db = ActivityTraceDatabase.getInstance(ctx.applicationContext)
-        CoroutineScope(Dispatchers.IO).launch {
-            reloadBlockedApps()
+        // Keep the in-memory policy live: blocking an app in Settings must take
+        // effect immediately, and unblocking must too. Until the first emission
+        // isBlocked() fails closed.
+        scope.launch {
+            db?.blockedAppDao()?.blockedAppsFlow()
+                ?.catch { e -> Log.w(TAG, "Failed to observe blocked apps", e) }
+                ?.collect { blocked -> blockedAppPolicy.update(blocked.map { it.appPackage }) }
         }
     }
 
@@ -55,23 +62,14 @@ object CaptureIngestor {
         try {
             val dao = db?.blockedAppDao()
             if (dao != null) {
-                val blocked = dao.getAllBlocked()
-                synchronized(blockedApps) {
-                    blockedApps.clear()
-                    blockedApps.addAll(blocked.toSet())
-                    blockedAppsLoaded = true
-                }
+                blockedAppPolicy.update(dao.getAllBlocked())
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load blocked apps", e)
         }
     }
 
-    fun isBlocked(appPackage: String): Boolean {
-        return synchronized(blockedApps) {
-            blockedAppsLoaded && blockedApps.contains(appPackage)
-        }
-    }
+    fun isBlocked(appPackage: String): Boolean = blockedAppPolicy.isBlocked(appPackage)
 
     suspend fun ingest(
         text: String,
@@ -83,7 +81,7 @@ object CaptureIngestor {
         timestamp: Long? = null,
         imageBlob: ByteArray? = null,
     ) {
-        if (!blockedAppsLoaded) {
+        if (!blockedAppPolicy.isLoaded()) {
             reloadBlockedApps()
         }
         if (isBlocked(appPackage)) return

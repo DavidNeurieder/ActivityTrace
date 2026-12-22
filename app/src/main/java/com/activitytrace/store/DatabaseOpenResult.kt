@@ -31,7 +31,8 @@ class RecoveryStateStore(context: Context) {
     }
 
     fun current(): RecoveryReason? =
-        preferences.getString(KEY_REASON, null)?.let { RecoveryReason.valueOf(it) }
+        preferences.getString(KEY_REASON, null)
+            ?.let { value -> runCatching { RecoveryReason.valueOf(value) }.getOrNull() }
 
     private companion object {
         const val PREFS_NAME = "activity_trace_recovery"

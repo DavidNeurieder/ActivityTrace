@@ -4,7 +4,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import java.io.EOFException
 
 class EncryptionEnvelopeTest {
 
@@ -24,14 +23,16 @@ class EncryptionEnvelopeTest {
     }
 
     @Test
-    fun `envelope with empty ciphertext round-trips`() {
-        val original = EncryptionEnvelope(1, ByteArray(12), ByteArray(0))
-        assertEquals(original, EncryptionEnvelope.fromBytes(original.toBytes()))
+    fun `envelope without a GCM tag is rejected`() {
+        val data = EncryptionEnvelope(1, ByteArray(12), ByteArray(0)).toBytes()
+        assertThrows(IllegalArgumentException::class.java) {
+            EncryptionEnvelope.fromBytes(data)
+        }
     }
 
     @Test
     fun `malformed envelope shorter than header throws`() {
-        assertThrows(EOFException::class.java) {
+        assertThrows(IllegalArgumentException::class.java) {
             EncryptionEnvelope.fromBytes(ByteArray(2))
         }
     }
@@ -40,7 +41,15 @@ class EncryptionEnvelopeTest {
     fun `malformed envelope without payload throws`() {
         // header claims a 12-byte IV but nothing follows
         val data = byteArrayOf(1, 0, 12)
-        assertThrows(EOFException::class.java) {
+        assertThrows(IllegalArgumentException::class.java) {
+            EncryptionEnvelope.fromBytes(data)
+        }
+    }
+
+    @Test
+    fun `implausible IV length is rejected`() {
+        val data = byteArrayOf(1, 0, 40) + ByteArray(64)
+        assertThrows(IllegalArgumentException::class.java) {
             EncryptionEnvelope.fromBytes(data)
         }
     }

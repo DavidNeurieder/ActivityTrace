@@ -1,9 +1,12 @@
 package com.activitytrace.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -81,6 +85,7 @@ import com.activitytrace.store.ExportErrorLogger
 import com.activitytrace.store.ExportStatus
 import com.activitytrace.store.RestoreResult
 import com.activitytrace.store.RetentionCleanupWorker
+import com.activitytrace.widget.WidgetSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -139,7 +144,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(24.dp))
             DemoDataSection(onNavigate = onNavigateToDemoData)
             Spacer(Modifier.height(24.dp))
-            PrivacySection()
+            PrivacySection(context)
             Spacer(Modifier.height(24.dp))
             AppearanceSection(
                 themeMode = themeMode,
@@ -165,7 +170,13 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PrivacySection() {
+private fun PrivacySection(context: Context) {
+    val prefs = context.getSharedPreferences("activity_trace", Context.MODE_PRIVATE)
+    var showWidgetPreviews by remember { mutableStateOf(WidgetSettings.showPreviews(context)) }
+    var blockScreenshots by remember {
+        mutableStateOf(prefs.getBoolean(BLOCK_SCREENSHOTS_PREF, false))
+    }
+
     Text(
         text = stringResource(R.string.privacy_title),
         style = MaterialTheme.typography.titleMedium,
@@ -199,8 +210,77 @@ private fun PrivacySection() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.widget_show_previews_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.widget_show_previews_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = showWidgetPreviews,
+                    onCheckedChange = { enabled ->
+                        WidgetSettings.setShowPreviews(context, enabled)
+                        showWidgetPreviews = enabled
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.block_screenshots_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.block_screenshots_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = blockScreenshots,
+                    onCheckedChange = { enabled ->
+                        prefs.edit().putBoolean(BLOCK_SCREENSHOTS_PREF, enabled).apply()
+                        blockScreenshots = enabled
+                        val window = context.findActivity()?.window
+                        if (enabled) {
+                            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    },
+                )
+            }
         }
     }
+}
+
+private const val BLOCK_SCREENSHOTS_PREF = "block_screenshots"
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 @Composable

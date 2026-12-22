@@ -53,6 +53,11 @@
     <string name="diagnostics_last_file_index">Last file indexing</string>
     <string name="diagnostics_error_logs">Error logs</string>
     <string name="diagnostics_never">Never</string>
+    <string name="widget_previews_hidden">Previews hidden</string>
+    <string name="widget_show_previews_title">Show captured text in the widget</string>
+    <string name="widget_show_previews_description">Off by default so the home-screen widget never exposes captured content.</string>
+    <string name="block_screenshots_title">Block screenshots</string>
+    <string name="block_screenshots_description">Hides ActivityTrace in screenshots and the recent-apps preview.</string>
     <string name="save">Save</string>
     <string name="done">Done</string>
     <string name="empty_no_results">No results for %1$s</string>

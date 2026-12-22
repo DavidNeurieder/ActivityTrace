@@ -3,7 +3,9 @@ package com.activitytrace.ui
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
@@ -11,6 +13,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1052,20 +1055,45 @@ private fun resolveAppName(context: Context, pkg: String, storedName: String? = 
 
 private fun copyToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("activity_trace", text))
+    val clip = ClipData.newPlainText("activity_trace", text)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // Keep Android 13+ from showing a preview of captured content.
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
 }
 
 private fun openItem(context: Context, appPackage: String, metadata: String? = null, mimeType: String? = null): Boolean {
     if (appPackage == "local" && metadata != null) {
+        // Metadata comes from the database, which a restored backup can
+        // influence: only open a content URI we can actually read, and never
+        // hand an arbitrary URI to another app.
+        val uri = runCatching { Uri.parse(metadata) }.getOrNull() ?: return false
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        val readable = try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        } catch (_: Exception) {
+            false
+        }
+        if (!readable) return false
+        val safeMimeType = mimeType?.takeIf {
+            it.matches(Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+"))
+        }
         return try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                data = Uri.parse(metadata)
-                type = mimeType
+                data = uri
+                type = safeMimeType
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
             true
         } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
             false
         }
     }

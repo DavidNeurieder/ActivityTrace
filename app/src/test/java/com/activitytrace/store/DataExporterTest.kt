@@ -199,6 +199,22 @@ class DataExporterTest {
     }
 
     @Test
+    fun `buildCsv neutralizes spreadsheet formulas`() {
+        val items = listOf(
+            CapturedItem(id = 1, text = "=HYPERLINK(\"http://evil\")", appPackage = "+cmd", appName = "-danger", contentType = "text", category = "@sum", timestamp = 1L, metadata = "safe"),
+        )
+
+        val csv = DataExporter.buildCsv(items)
+        val row = csv.lines()[1]
+
+        assertTrue(row.contains("'=HYPERLINK"))
+        assertTrue(row.contains("'+cmd"))
+        assertTrue(row.contains("'-danger"))
+        assertTrue(row.contains("'@sum"))
+        assertTrue(row.contains("safe"))
+    }
+
+    @Test
     fun `buildCsv returns only header for empty list`() {
         val csv = DataExporter.buildCsv(emptyList())
         val lines = csv.lines()

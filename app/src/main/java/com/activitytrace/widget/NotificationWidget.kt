@@ -7,8 +7,11 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.activitytrace.MainActivity
 import com.activitytrace.R
+import com.activitytrace.model.CapturedItem
 import com.activitytrace.store.ActivityTraceDatabase
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class NotificationWidget : AppWidgetProvider() {
 
@@ -17,16 +20,34 @@ class NotificationWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+        // Database access must not run on the main thread (ANR risk).
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            val (items, totalCount) = try {
+                val dao = ActivityTraceDatabase.getInstance(context).captureDao()
+                dao.getRecentItems(MAX_PREVIEW_ITEMS) to dao.totalCount()
+            } catch (_: Exception) {
+                emptyList<CapturedItem>() to 0
+            }
+            try {
+                for (appWidgetId in appWidgetIds) {
+                    updateAppWidget(context, appWidgetManager, appWidgetId, items, totalCount)
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
     companion object {
+        private const val MAX_PREVIEW_ITEMS = 10
+
         internal fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
+            items: List<CapturedItem> = emptyList(),
+            totalCount: Int = items.size,
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_layout)
 
@@ -39,23 +60,13 @@ class NotificationWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_container, pendingIntent)
 
-            try {
-                val db = ActivityTraceDatabase.getInstance(context)
-                val recentItems = runBlocking {
-                    db.captureDao().getAllItems().take(10)
-                }
-                val count = recentItems.size
-                views.setTextViewText(R.id.widget_count, count.toString())
-                val text = if (recentItems.isNotEmpty()) {
-                    recentItems.joinToString("\n") { it.text.take(80) }
-                } else {
-                    context.getString(R.string.nothing_captured)
-                }
-                views.setTextViewText(R.id.widget_text, text.take(500))
-            } catch (_: Exception) {
-                views.setTextViewText(R.id.widget_count, "0")
-                views.setTextViewText(R.id.widget_text, "")
+            views.setTextViewText(R.id.widget_count, totalCount.toString())
+            val text = when {
+                items.isEmpty() -> context.getString(R.string.nothing_captured)
+                !WidgetSettings.showPreviews(context) -> context.getString(R.string.widget_previews_hidden)
+                else -> items.joinToString("\n") { it.text.take(80) }.take(500)
             }
+            views.setTextViewText(R.id.widget_text, text)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

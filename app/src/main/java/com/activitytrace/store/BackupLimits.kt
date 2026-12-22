@@ -39,6 +39,15 @@ object BackupLimits {
 
     /** Maximum number of entries allowed in a backup ZIP (anti-zip-bomb). */
     const val MAX_ZIP_ENTRIES: Int = 64
+
+    /**
+     * Maximum combined text length of one restored row (text + app name +
+     * category + metadata). Bounds memory when importing an untrusted backup.
+     */
+    const val MAX_RESTORED_ROW_CHARS: Int = 2_000_000
+
+    /** Maximum rows imported from one backup. */
+    const val MAX_RESTORED_ROWS: Int = 1_000_000
 }
 
 /**

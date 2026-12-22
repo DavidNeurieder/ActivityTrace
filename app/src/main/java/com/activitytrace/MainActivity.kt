@@ -2,6 +2,7 @@ package com.activitytrace
 
 import android.content.Context
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,6 +34,17 @@ import com.activitytrace.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
     private enum class Screen { Search, Settings, BlockedApps, DemoData }
+
+    override fun onResume() {
+        super.onResume()
+        val secure = getSharedPreferences("activity_trace", Context.MODE_PRIVATE)
+            .getBoolean("block_screenshots", false)
+        if (secure) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

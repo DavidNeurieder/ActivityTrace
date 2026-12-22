@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Diagnostic logs shared from ExportErrorLogger.shareLogs(). -->
+    <cache-path name="export_errors" path="export_errors/" />
+</paths>

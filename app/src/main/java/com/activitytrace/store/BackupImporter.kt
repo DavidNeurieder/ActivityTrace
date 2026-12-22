@@ -56,9 +56,30 @@ object BackupImporter {
                 backupDbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY,
             )
             try {
+                // Treat the backup as untrusted: reject oversized datasets and
+                // rows before any of their strings are materialized in memory.
+                val rowExpression =
+                    """length(text) + COALESCE(length(app_name), 0) +
+                       COALESCE(length(category), 0) + COALESCE(length(metadata), 0)"""
+                val (rowCount, oversizedRows) = db.rawQuery(
+                    """SELECT COUNT(*), COALESCE(SUM(CASE WHEN $rowExpression > ${BackupLimits.MAX_RESTORED_ROW_CHARS} THEN 1 ELSE 0 END), 0)
+                       FROM captured_items""",
+                    null,
+                ).use { c ->
+                    c.moveToFirst()
+                    c.getLong(0) to c.getLong(1)
+                }
+                require(rowCount <= BackupLimits.MAX_RESTORED_ROWS) {
+                    "Backup contains too many records: $rowCount"
+                }
+                require(oversizedRows == 0L) {
+                    "Backup contains records that are too large to restore"
+                }
+
                 val cursor = db.rawQuery(
                     """SELECT text, app_package, app_name, content_type, category, timestamp, metadata
-                       FROM captured_items""",
+                       FROM captured_items
+                       LIMIT ${BackupLimits.MAX_RESTORED_ROWS}""",
                     null,
                 )
                 var imported = 0
@@ -167,11 +188,20 @@ object BackupImporter {
         val tempDir = File(context.cacheDir, "import_temp")
         tempDir.mkdirs()
         val tempFile = File(tempDir, "backup.sqlite")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tempFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        } ?: throw RuntimeException("Failed to open backup file")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BoundedOutputStream(
+                    tempFile.outputStream(),
+                    BackupLimits.MAX_ENCRYPTED_BACKUP_BYTES,
+                ).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: throw RuntimeException("Failed to open backup file")
+        } catch (e: Exception) {
+            tempFile.delete()
+            tempDir.delete()
+            throw e
+        }
         return tempFile
     }
 
