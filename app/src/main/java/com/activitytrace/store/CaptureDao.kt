@@ -97,6 +97,36 @@ interface CaptureDao {
     ): Flow<List<CapturedItem>>
 
     @RawQuery(observedEntities = [CapturedItem::class])
+    fun recentRaw(query: SupportSQLiteQuery): Flow<List<CapturedItem>>
+
+    /**
+     * Browse-mode page that also applies the `-term` exclusions. Used when the
+     * query has no positive keyword component but does exclude something, so
+     * there is no FTS5 MATCH expression for the outer query.
+     */
+    fun recentExcludingPagedQuery(
+        contentType: String?,
+        appPackage: String?,
+        timeRange: Pair<Long, Long>?,
+        excludeQuery: String,
+        queryLimit: Long,
+        queryOffset: Long,
+    ): Flow<List<CapturedItem>> {
+        val (where, params) = filterWhere(
+            matchQuery = null,
+            timeRange = timeRange,
+            contentType = contentType,
+            appPackage = appPackage,
+            excludeQuery = excludeQuery,
+        )
+        params.add(queryLimit)
+        params.add(queryOffset)
+        val sql = "SELECT * FROM captured_items$where " +
+            "ORDER BY captured_items.timestamp DESC LIMIT ? OFFSET ?"
+        return recentRaw(SimpleSQLiteQuery(sql, params.toTypedArray()))
+    }
+
+    @RawQuery(observedEntities = [CapturedItem::class])
     fun searchLikeRaw(query: SupportSQLiteQuery): Flow<List<CapturedItem>>
 
     @RawQuery(observedEntities = [CapturedItem::class])
@@ -117,8 +147,9 @@ interface CaptureDao {
         contentType: String? = null,
         appPackage: String? = null,
         limit: Long = SearchConfig.BM25_CANDIDATE_LIMIT.toLong(),
+        excludeQuery: String? = null,
     ): Flow<List<SearchCandidate>> {
-        val (whereClause, params) = ftsWhere(matchQuery, timeRange, contentType, appPackage)
+        val (whereClause, params) = ftsWhere(matchQuery, timeRange, contentType, appPackage, excludeQuery)
         params.add(limit)
 
         val sql = """
@@ -143,8 +174,9 @@ interface CaptureDao {
         contentType: String? = null,
         appPackage: String? = null,
         limit: Long = SearchConfig.RECENT_CANDIDATE_LIMIT.toLong(),
+        excludeQuery: String? = null,
     ): Flow<List<SearchCandidate>> {
-        val (whereClause, params) = ftsWhere(matchQuery, timeRange, contentType, appPackage)
+        val (whereClause, params) = ftsWhere(matchQuery, timeRange, contentType, appPackage, excludeQuery)
         params.add(limit)
 
         val sql = """
@@ -162,7 +194,9 @@ interface CaptureDao {
         timeRange: Pair<Long, Long>?,
         contentType: String?,
         appPackage: String?,
-    ): Pair<String, MutableList<Any>> = filterWhere(matchQuery, timeRange, contentType, appPackage)
+        excludeQuery: String? = null,
+    ): Pair<String, MutableList<Any>> =
+        filterWhere(matchQuery, timeRange, contentType, appPackage, excludeQuery = excludeQuery)
 
     /**
      * The single WHERE builder shared by the paged result queries and the
@@ -175,6 +209,7 @@ interface CaptureDao {
         contentType: String?,
         appPackage: String?,
         bookmarkedOnly: Boolean = false,
+        excludeQuery: String? = null,
     ): Pair<String, MutableList<Any>> {
         val conditions = mutableListOf<String>()
         val params = mutableListOf<Any>()
@@ -187,6 +222,15 @@ interface CaptureDao {
                 conditions.add("captured_items_fts MATCH ?")
                 params.add(matchQuery)
             }
+        }
+        if (!excludeQuery.isNullOrBlank()) {
+            // Exclusions are a separate set difference rather than part of the
+            // MATCH expression: a standalone "-term" query has no valid FTS5
+            // left-hand side, and this keeps results and statistics identical.
+            conditions.add(
+                "captured_items.id NOT IN (SELECT rowid FROM captured_items_fts WHERE captured_items_fts MATCH ?)",
+            )
+            params.add(excludeQuery)
         }
         if (bookmarkedOnly) {
             conditions.add("captured_items.is_bookmarked = 1")
@@ -420,6 +464,7 @@ interface CaptureDao {
             contentType = criteria.contentType,
             appPackage = criteria.appPackage,
             bookmarkedOnly = criteria.bookmarkedOnly,
+            excludeQuery = criteria.excludedMatchQuery.ifBlank { null },
         )
 
     @Query("UPDATE captured_items SET is_bookmarked = :bookmarked WHERE id = :id")

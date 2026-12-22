@@ -128,7 +128,13 @@ fun SearchScreen(
     val recentSearches by viewModel.recentSearches.collectAsState()
     val searchHistoryEnabled by viewModel.searchHistoryEnabled.collectAsState()
     val keywords = remember(query) {
-        if (query.isBlank()) emptyList() else QueryParser.parse(query).keywords
+        if (query.isBlank()) {
+            emptyList()
+        } else {
+            QueryParser.parse(query).let { parsed ->
+                parsed.keywords + parsed.phrases.flatMap { it.split(Regex("\\s+")) }
+            }
+        }
     }
     val canOpenPackages by viewModel.canOpenPackages.collectAsState()
     val context = LocalContext.current

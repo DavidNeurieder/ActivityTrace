@@ -257,4 +257,28 @@ class SearchEngineTest {
 
         verify { captureDao.recentPagedQuery("notification", "signal", 1000L, 2000L, 50L, 50L) }
     }
+
+    @Test
+    fun `search passes exclusions to the fts dao`() = runTest {
+        searchEngine.search("hello -spam").collect { }
+
+        verify { captureDao.searchFtsCandidates("hello*", null, null, null, any(), "spam*") }
+    }
+
+    @Test
+    fun `search with only exclusions browses the recent list with the exclusion`() = runTest {
+        every { captureDao.recentExcludingPagedQuery(any(), any(), any(), any(), any(), any()) } returns flowOf(emptyList())
+
+        searchEngine.search("-spam").collect { }
+
+        verify { captureDao.recentExcludingPagedQuery(null, null, null, "spam*", Long.MAX_VALUE, 0L) }
+    }
+
+    @Test
+    fun `quoted phrase is searched exactly`() = runTest {
+        searchEngine.search("\"hello world\"").collect { }
+
+        verify { captureDao.searchFtsCandidates("\"hello world\"", null, null, null) }
+    }
+
 }

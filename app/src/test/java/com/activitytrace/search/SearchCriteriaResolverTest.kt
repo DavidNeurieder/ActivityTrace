@@ -89,4 +89,47 @@ class SearchCriteriaResolverTest {
         val tiny = SearchCriteria(dateRange = 0L to 1_000L)
         assertEquals(1, tiny.dailyBucketCount())
     }
+
+    @Test
+    fun `phrase becomes an exact quoted expression`() {
+        assertEquals(
+            "hello* \"tracking number\"",
+            SearchCriteriaResolver.matchQueryFor(listOf("hello"), listOf("tracking number")),
+        )
+    }
+
+    @Test
+    fun `excluded terms get their own match expression`() {
+        assertEquals(
+            "spam* \"bad phrase\"",
+            SearchCriteriaResolver.exclusionQueryFor(listOf("spam"), listOf("bad phrase")),
+        )
+    }
+
+    @Test
+    fun `exclusion alone is a filter without a keyword component`() {
+        val resolved = SearchCriteriaResolver.resolve(SearchCriteria(rawQuery = "-spam"))
+
+        assertFalse(resolved.hasKeywordComponent)
+        assertTrue(resolved.hasExclusion)
+        assertTrue(resolved.hasAnyFilter)
+        assertEquals("spam*", resolved.excludedMatchQuery)
+    }
+
+    @Test
+    fun `phrase alone is a keyword component`() {
+        val resolved = SearchCriteriaResolver.resolve(SearchCriteria(rawQuery = "\"tracking number\""))
+
+        assertTrue(resolved.hasKeywordComponent)
+        assertEquals("\"tracking number\"", resolved.matchQuery)
+    }
+
+    @Test
+    fun `positive and excluded terms resolve together`() {
+        val resolved = SearchCriteriaResolver.resolve(SearchCriteria(rawQuery = "hello -spam"))
+
+        assertEquals("hello*", resolved.matchQuery)
+        assertEquals("spam*", resolved.excludedMatchQuery)
+    }
+
 }

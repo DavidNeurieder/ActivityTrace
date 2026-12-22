@@ -30,8 +30,7 @@ class SearchEngineAdversarialTest {
      * optional trailing prefix marker (`"foo bar"*`).
      */
     private fun assertMatchQueryIsOperatorSafe(matchQuery: String) {
-        val tokens = matchQuery.split(" ").filter { it.isNotEmpty() }
-        for (token in tokens) {
+        for (token in topLevelTokens(matchQuery)) {
             if (token.startsWith("\"")) {
                 assertTrue("quoted literal with optional prefix marker expected, got: $token",
                     token == "\"\"" || token.endsWith("\"") || token.endsWith("\"*"))
@@ -45,6 +44,37 @@ class SearchEngineAdversarialTest {
                 bare.lowercase() !in setOf("and", "or", "not", "near"),
             )
         }
+    }
+
+    /** Splits an FTS expression on spaces outside quoted literals ("..." with "" escapes). */
+    private fun topLevelTokens(matchQuery: String): List<String> {
+        val tokens = mutableListOf<String>()
+        var i = 0
+        while (i < matchQuery.length) {
+            while (i < matchQuery.length && matchQuery[i].isWhitespace()) i++
+            if (i >= matchQuery.length) break
+            val start = i
+            if (matchQuery[i] == '\"') {
+                i++
+                while (i < matchQuery.length) {
+                    if (matchQuery[i] == '\"') {
+                        if (i + 1 < matchQuery.length && matchQuery[i + 1] == '\"') {
+                            i += 2
+                        } else {
+                            i++
+                            break
+                        }
+                    } else {
+                        i++
+                    }
+                }
+                if (i < matchQuery.length && matchQuery[i] == '*') i++
+            } else {
+                while (i < matchQuery.length && !matchQuery[i].isWhitespace()) i++
+            }
+            tokens.add(matchQuery.substring(start, i))
+        }
+        return tokens
     }
 
     @Test

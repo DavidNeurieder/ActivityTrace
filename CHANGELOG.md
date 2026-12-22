@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### New
+- Recent searches: the last 20 executed queries are kept on-device and offered when the search field is focused and empty. History can be cleared or disabled, and query text is never logged
+- Pause capture: a switch in Settings stops new notification, accessibility and file-indexing captures without touching existing data or retention
+
+### Improvements
+- Search syntax: quoted `"exact phrases"`, `-term` / `-"phrase"` exclusions, and absolute `after:YYYY-MM-DD` / `before:YYYY-MM-DD` date bounds. Existing query syntax is unchanged, and exclusions apply identically to results and statistics
+
 ### Fixes
 - Restoring a backup no longer fails on databases that still contain historical duplicate captures: the content-hash backfill now skips rows whose hash already belongs to another row instead of aborting the restore. Duplicate rows are left untouched, never deleted
 - A failure while merging a restored backup into the live database is now reported as a restore failure (with a diagnostic log) instead of misleadingly claiming the backup database could not be read

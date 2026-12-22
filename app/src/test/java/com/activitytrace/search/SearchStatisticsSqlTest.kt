@@ -127,4 +127,34 @@ class SearchStatisticsSqlTest {
         assertEquals(SearchStatistics.EMPTY, stats)
         verify(exactly = 0) { dao.statisticsSummaryRaw(any()) }
     }
+
+    @Test
+    fun `exclusions are applied as a set difference without a keyword join`() = runTest {
+        val appSlot = slot<SupportSQLiteQuery>()
+        stubAggregates(appSlot = appSlot)
+
+        engine.statistics(SearchCriteria(rawQuery = "-spam"), window()).first()
+
+        val query = appSlot.captured
+        assertTrue(query.sql.contains("NOT IN (SELECT rowid FROM captured_items_fts"))
+        assertTrue(query.sql.contains("captured_items_fts MATCH ?"))
+        assertFalse(query.sql.contains("JOIN captured_items_fts"))
+        assertTrue(query.arguments().values.contains("spam*"))
+    }
+
+    @Test
+    fun `positive and excluded terms both reach the aggregates`() = runTest {
+        val appSlot = slot<SupportSQLiteQuery>()
+        stubAggregates(appSlot = appSlot)
+
+        engine.statistics(SearchCriteria(rawQuery = "hello -spam"), window()).first()
+
+        val query = appSlot.captured
+        assertTrue(query.sql.contains("captured_items_fts MATCH ?"))
+        assertTrue(query.sql.contains("NOT IN (SELECT rowid FROM captured_items_fts"))
+        val args = query.arguments().values
+        assertTrue(args.contains("hello*"))
+        assertTrue(args.contains("spam*"))
+    }
+
 }

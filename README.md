@@ -61,6 +61,9 @@ Use ordinary language or precise filters to narrow results:
 - `in:signal`
 - `type:notification`
 - `tracking number`
+- `"exact phrase"`
+- `-spam` (exclude)
+- `after:2026-12-01` / `before:2026-12-20`
 
 Keywords and filters can be combined (`tracking number type:notification yesterday`). Search uses FTS5 with prefix matching — type `whats` to find WhatsApp, or `track` to find any tracking-related item. Results are ranked by relevance and recency.
 

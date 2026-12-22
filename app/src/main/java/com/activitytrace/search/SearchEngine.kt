@@ -181,15 +181,28 @@ class SearchEngine(
             if (!resolved.hasAnyFilter && !browseWhenUnfiltered) {
                 return flowOf(SearchPage(emptyList(), isLastPage = true))
             }
-            return captureDao.recentPagedQuery(
-                contentType = resolved.contentType,
-                appPackage = resolved.appPackage,
-                startTime = resolved.timeRange?.first,
-                endTime = resolved.timeRange?.second,
-                queryLimit = if (unlimited) Long.MAX_VALUE else pageSize.toLong(),
-                queryOffset = offset.toLong(),
-            ).map { page ->
-                SearchPage(page, isLastPage = !unlimited && page.size < pageSize)
+            val limit = if (unlimited) Long.MAX_VALUE else pageSize.toLong()
+            val page: Flow<List<CapturedItem>> = if (resolved.hasExclusion) {
+                captureDao.recentExcludingPagedQuery(
+                    contentType = resolved.contentType,
+                    appPackage = resolved.appPackage,
+                    timeRange = resolved.timeRange,
+                    excludeQuery = resolved.excludedMatchQuery,
+                    queryLimit = limit,
+                    queryOffset = offset.toLong(),
+                )
+            } else {
+                captureDao.recentPagedQuery(
+                    contentType = resolved.contentType,
+                    appPackage = resolved.appPackage,
+                    startTime = resolved.timeRange?.first,
+                    endTime = resolved.timeRange?.second,
+                    queryLimit = limit,
+                    queryOffset = offset.toLong(),
+                )
+            }
+            return page.map { items ->
+                SearchPage(items, isLastPage = !unlimited && items.size < pageSize)
             }
         }
 
@@ -202,6 +215,7 @@ class SearchEngine(
             resolved.timeRange,
             resolved.contentType,
             resolved.appPackage,
+            resolved.excludedMatchQuery,
         ) { ranked ->
             val page = if (unlimited) {
                 ranked.map { it.item }
@@ -223,10 +237,16 @@ class SearchEngine(
         timeRange: Pair<Long, Long>?,
         contentType: String?,
         appPackage: String?,
+        excludeQuery: String = "",
         mapResults: (List<SearchResult>) -> T,
     ): Flow<T> {
-        val bm25Pool = captureDao.searchFtsCandidates(matchQuery, timeRange, contentType, appPackage)
-        val recentPool = captureDao.searchFtsRecentCandidates(matchQuery, timeRange, contentType, appPackage)
+        val exclusion = excludeQuery.ifBlank { null }
+        val bm25Pool = captureDao.searchFtsCandidates(
+            matchQuery, timeRange, contentType, appPackage, excludeQuery = exclusion,
+        )
+        val recentPool = captureDao.searchFtsRecentCandidates(
+            matchQuery, timeRange, contentType, appPackage, excludeQuery = exclusion,
+        )
         val effectiveRecencyWeight = if (timeRange != null) {
             SearchConfig.RECENCY_WEIGHT_WITH_TIME_FILTER
         } else {

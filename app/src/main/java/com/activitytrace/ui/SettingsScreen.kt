@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.activitytrace.R
+import com.activitytrace.capture.CaptureControl
 import com.activitytrace.capture.FileIndexingWorker
 import com.activitytrace.store.ActivityTraceDatabase
 import com.activitytrace.store.BackupEnvelope
@@ -382,8 +383,12 @@ private fun FileIndexingSection(context: Context, scope: CoroutineScope) {
                 .getWorkInfosForUniqueWork("file_indexing_manual").get()
             if (infos.all { it.state.isFinished }) {
                 scanning = false
-                lastRun = System.currentTimeMillis()
-                prefs.edit().putLong(FileIndexingWorker.PREF_LAST_RUN, lastRun).apply()
+                // A paused worker exits immediately without scanning anything,
+                // so do not claim a fresh scan timestamp.
+                if (!CaptureControl.isPaused(context)) {
+                    lastRun = System.currentTimeMillis()
+                    prefs.edit().putLong(FileIndexingWorker.PREF_LAST_RUN, lastRun).apply()
+                }
                 break
             }
         }

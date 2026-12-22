@@ -21,28 +21,39 @@ data class SearchCriteria(
  * [SearchCriteria] after the raw query has been parsed into its FTS5 match
  * expression and effective filters.
  *
- * - [keywords] is empty when the query has no keyword component (browsing the
- *   recent list, or a filter-only query such as `type:notification`).
- * - [matchQuery] is the FTS5 `MATCH` expression; it is blank when the keywords
- *   dissolve into nothing (for example a bare `*`), which means "no matches".
+ * - [keywords]/[phrases] are empty when the query has no positive keyword
+ *   component (browsing the recent list, or a filter-only query such as
+ *   `type:notification`).
+ * - [matchQuery] is the FTS5 `MATCH` expression for the positive terms; it is
+ *   blank when the keywords dissolve into nothing (for example a bare `*`),
+ *   which means "no matches".
+ * - [excludedMatchQuery] is the FTS5 expression of everything the user
+ *   prefixed with `-`; it is applied as a SQL `NOT IN` filter so it never has
+ *   to form a syntactically valid standalone MATCH expression.
  */
 data class ResolvedSearchCriteria(
     val keywords: List<String> = emptyList(),
+    val phrases: List<String> = emptyList(),
     val matchQuery: String = "",
+    val excludedMatchQuery: String = "",
     val contentType: String? = null,
     val appPackage: String? = null,
     val timeRange: Pair<Long, Long>? = null,
     val bookmarkedOnly: Boolean = false,
 ) {
-    /** Whether the search has a keyword component at all. */
-    val hasKeywordComponent: Boolean get() = keywords.isNotEmpty()
+    /** Whether the search has a positive keyword component at all. */
+    val hasKeywordComponent: Boolean get() = keywords.isNotEmpty() || phrases.isNotEmpty()
+
+    /** Whether anything is excluded with `-term` / `-"phrase"`. */
+    val hasExclusion: Boolean get() = excludedMatchQuery.isNotBlank()
 
     /** Keyword component present but unusable (e.g. `*`): nothing can match. */
     val matchesNothing: Boolean get() = hasKeywordComponent && matchQuery.isBlank()
 
     /** True when no filter narrows the query. */
     val hasAnyFilter: Boolean
-        get() = contentType != null || appPackage != null || timeRange != null || bookmarkedOnly
+        get() = contentType != null || appPackage != null || timeRange != null ||
+            bookmarkedOnly || hasExclusion
 }
 
 /**
@@ -57,7 +68,9 @@ object SearchCriteriaResolver {
         val parsed = QueryParser.parse(criteria.rawQuery)
         return ResolvedSearchCriteria(
             keywords = parsed.keywords,
-            matchQuery = matchQueryFor(parsed.keywords),
+            phrases = parsed.phrases,
+            matchQuery = matchQueryFor(parsed.keywords, parsed.phrases),
+            excludedMatchQuery = exclusionQueryFor(parsed.excludedKeywords, parsed.excludedPhrases),
             contentType = criteria.contentType ?: parsed.typeFilter,
             appPackage = criteria.appPackage ?: parsed.appFilter,
             timeRange = criteria.dateRange ?: parsed.timeRange,
@@ -66,16 +79,31 @@ object SearchCriteriaResolver {
     }
 
     /**
-     * Builds the FTS5 MATCH expression for the parsed keywords, or an empty
-     * string when every keyword dissolves into nothing (for example a bare
+     * Builds the FTS5 MATCH expression for the parsed positive terms, or an
+     * empty string when every term dissolves into nothing (for example a bare
      * `*`). An empty result means "no matches".
      */
-    fun matchQueryFor(keywords: List<String>): String {
-        return keywords.asSequence()
-            .map { it.replace("*", "") }
+    fun matchQueryFor(keywords: List<String>, phrases: List<String> = emptyList()): String =
+        (keywords.map { it.replace("*", "") }.filter { it.isNotBlank() }.map { ftsToken(it) } +
+            phrases.map { phraseToken(it) })
             .filter { it.isNotBlank() }
-            .map { ftsToken(it) }
             .joinToString(" ")
+
+    /**
+     * Builds the FTS5 expression for excluded terms. It is only ever used inside
+     * a `NOT IN (SELECT rowid ... MATCH ?)` subquery, never as a standalone
+     * MATCH expression (a leading `NOT` would be invalid FTS5).
+     */
+    fun exclusionQueryFor(
+        excludedKeywords: List<String>,
+        excludedPhrases: List<String> = emptyList(),
+    ): String = matchQueryFor(excludedKeywords, excludedPhrases)
+
+    /** An exact phrase: quoted, without the implicit prefix marker. */
+    private fun phraseToken(phrase: String): String {
+        val words = phrase.split(Regex("\\s+")).filter { word -> word.any { it.isLetterOrDigit() } }
+        if (words.isEmpty()) return ""
+        return "\"" + words.joinToString(" ").replace("\"", "\"\"") + "\""
     }
 
     /**

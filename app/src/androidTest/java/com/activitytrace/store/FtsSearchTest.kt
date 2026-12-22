@@ -5,6 +5,7 @@ import com.activitytrace.model.CapturedItem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +13,13 @@ import org.junit.Test
 class FtsSearchTest {
 
     private val dao = ActivityTraceDatabase.getInstance(ApplicationProvider.getApplicationContext()).captureDao()
+
+    @Before
+    fun setUp() = runBlocking {
+        // The app database is shared by all instrumented classes; start clean so
+        // exact-match assertions do not depend on execution order.
+        dao.getAllItems().forEach { dao.delete(it) }
+    }
 
     @After
     fun tearDown() = runBlocking {
@@ -111,6 +119,61 @@ class FtsSearchTest {
         ).first()
 
         assertEquals(listOf(4L, 3L), candidates.map { it.item.timestamp })
+    }
+
+    @Test
+    fun `fts_excludes_rows_matching_the_exclusion_expression`() = runBlocking {
+        insertAll(
+            item("meeting with spam link", "com.mail", "notification", 1),
+            item("meeting notes", "com.mail", "notification", 2),
+        )
+
+        val results = dao.searchFtsCandidates(matchQuery = "meeting", excludeQuery = "spam*").first()
+
+        assertEquals(listOf("meeting notes"), results.map { it.item.text })
+    }
+
+    @Test
+    fun `fts_phrase_matches_exact_token_sequence`() = runBlocking {
+        insertAll(
+            item("tracking number 123", "com.dhl", "notification", 1),
+            item("number tracking", "com.dhl", "notification", 2),
+        )
+
+        val results = dao.searchFtsCandidates(matchQuery = "\"tracking number\"").first()
+
+        assertEquals(listOf("tracking number 123"), results.map { it.item.text })
+    }
+
+    @Test
+    fun `recent_excluding_page_omits_excluded_rows_and_pages`() = runBlocking {
+        insertAll(
+            item("keep newest", "com.a", "screen", 5),
+            item("spam newest", "com.a", "screen", 4),
+            item("keep older", "com.a", "screen", 3),
+            item("spam older", "com.a", "screen", 2),
+            item("keep oldest", "com.a", "screen", 1),
+        )
+
+        val firstPage = dao.recentExcludingPagedQuery(
+            contentType = null,
+            appPackage = null,
+            timeRange = null,
+            excludeQuery = "spam*",
+            queryLimit = 2,
+            queryOffset = 0,
+        ).first()
+        val secondPage = dao.recentExcludingPagedQuery(
+            contentType = null,
+            appPackage = null,
+            timeRange = null,
+            excludeQuery = "spam*",
+            queryLimit = 2,
+            queryOffset = 2,
+        ).first()
+
+        assertEquals(listOf("keep newest", "keep older"), firstPage.map { it.text })
+        assertEquals(listOf("keep oldest"), secondPage.map { it.text })
     }
 
     @Test

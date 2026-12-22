@@ -260,21 +260,24 @@ class QueryParserTest {
     }
 
     @Test
-    fun `triple quotes become a keyword`() {
+    fun `empty quotes are ignored`() {
         val result = QueryParser.parse("\"\"\"")
-        assertEquals(listOf("\"\"\""), result.keywords)
+        assertTrue(result.keywords.isEmpty())
+        assertTrue(result.phrases.isEmpty())
     }
 
     @Test
-    fun `unclosed quote yields keyword tokens`() {
+    fun `unclosed quote consumes the rest as a phrase`() {
         val result = QueryParser.parse("\"unclosed quote")
-        assertEquals(listOf("\"unclosed", "quote"), result.keywords)
+        assertTrue(result.keywords.isEmpty())
+        assertEquals(listOf("unclosed quote"), result.phrases)
     }
 
     @Test
-    fun `lone quote becomes a keyword`() {
+    fun `lone quote is ignored`() {
         val result = QueryParser.parse("\"")
-        assertEquals(listOf("\""), result.keywords)
+        assertTrue(result.keywords.isEmpty())
+        assertTrue(result.phrases.isEmpty())
     }
 
     @Test
@@ -299,9 +302,10 @@ class QueryParserTest {
     }
 
     @Test
-    fun `double quotes around words are kept as keyword text`() {
+    fun `double quotes around words become an exact phrase`() {
         val result = QueryParser.parse("\"tracking number\"")
-        assertEquals(listOf("\"tracking", "number\""), result.keywords)
+        assertTrue(result.keywords.isEmpty())
+        assertEquals(listOf("tracking number"), result.phrases)
     }
 
     @Test
@@ -309,4 +313,107 @@ class QueryParserTest {
         val result = QueryParser.parse("and or not near")
         assertEquals(listOf("and", "or", "not", "near"), result.keywords)
     }
+
+    @Test
+    fun `quoted phrase is an exact phrase not a keyword`() {
+        val result = QueryParser.parse("hello \"tracking number\"")
+
+        assertEquals(listOf("hello"), result.keywords)
+        assertEquals(listOf("tracking number"), result.phrases)
+    }
+
+    @Test
+    fun `filters inside quotes are not applied`() {
+        val result = QueryParser.parse("\"in:signal type:notification\"")
+
+        assertNull(result.appFilter)
+        assertNull(result.typeFilter)
+        assertTrue(result.keywords.isEmpty())
+        assertEquals(listOf("in:signal type:notification"), result.phrases)
+    }
+
+    @Test
+    fun `excluded keyword is not a positive keyword`() {
+        val result = QueryParser.parse("hello -spam")
+
+        assertEquals(listOf("hello"), result.keywords)
+        assertEquals(listOf("spam"), result.excludedKeywords)
+    }
+
+    @Test
+    fun `excluded phrase is not a positive phrase`() {
+        val result = QueryParser.parse("-\"tracking number\"")
+
+        assertTrue(result.phrases.isEmpty())
+        assertEquals(listOf("tracking number"), result.excludedPhrases)
+    }
+
+    @Test
+    fun `excluded filter-like word is excluded text not a filter`() {
+        val result = QueryParser.parse("-today -in:signal")
+
+        assertNull(result.timeRange)
+        assertNull(result.appFilter)
+        assertEquals(listOf("today", "in:signal"), result.excludedKeywords)
+    }
+
+    @Test
+    fun `after sets an absolute lower bound`() {
+        val result = QueryParser.parse("after:2026-12-01")
+
+        assertTrue(result.keywords.isEmpty())
+        val (start, end) = result.timeRange!!
+        assertEquals(epochMillis(2026, 12, 1), start)
+        assertEquals(Long.MAX_VALUE, end)
+    }
+
+    @Test
+    fun `before sets an exclusive absolute upper bound`() {
+        val result = QueryParser.parse("before:2026-12-20")
+
+        val (start, end) = result.timeRange!!
+        assertEquals(Long.MIN_VALUE, start)
+        assertEquals(epochMillis(2026, 12, 20) - 1, end)
+    }
+
+    @Test
+    fun `after and before combine into one range`() {
+        val result = QueryParser.parse("after:2026-12-01 before:2026-12-20")
+
+        val (start, end) = result.timeRange!!
+        assertEquals(epochMillis(2026, 12, 1), start)
+        assertEquals(epochMillis(2026, 12, 20) - 1, end)
+    }
+
+    @Test
+    fun `absolute bounds intersect a relative range`() {
+        val result = QueryParser.parse("today after:2000-01-01")
+
+        val (start, _) = result.timeRange!!
+        val todayStart = QueryParser.parse("today").timeRange!!.first
+        assertEquals(todayStart, start)
+    }
+
+    @Test
+    fun `invalid date filter stays a keyword`() {
+        val result = QueryParser.parse("after:not-a-date")
+
+        assertNull(result.timeRange)
+        assertEquals(listOf("after:not-a-date"), result.keywords)
+    }
+
+    @Test
+    fun `month name inside a phrase is not a date`() {
+        val result = QueryParser.parse("\"january 15\"")
+
+        assertNull(result.timeRange)
+        assertEquals(listOf("january 15"), result.phrases)
+    }
+
+    private fun epochMillis(year: Int, month: Int, day: Int): Long =
+        java.time.LocalDate.of(year, month, day)
+            .atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
 }
