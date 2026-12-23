@@ -90,7 +90,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -156,8 +155,8 @@ fun SearchScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var searchFocused by remember { mutableStateOf(false) }
     var contextMenuTarget by remember { mutableStateOf<CapturedItem?>(null) }
+    var showRecentSearchesDialog by remember { mutableStateOf(false) }
     var showSaveSearchDialog by remember { mutableStateOf(false) }
     var showManageSearchesDialog by remember { mutableStateOf(false) }
     var savedSearchName by remember { mutableStateOf("") }
@@ -202,8 +201,7 @@ fun SearchScreen(
                         onValueChange = { viewModel.onQueryChange(it) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(8.dp)
-                            .onFocusChanged { searchFocused = it.isFocused },
+                            .padding(8.dp),
                         placeholder = { Text(stringResource(R.string.search_hint)) },
                         singleLine = true,
                         trailingIcon = {
@@ -220,57 +218,8 @@ fun SearchScreen(
                 }
             }
 
-            val showHistory = searchFocused && query.isBlank() && searchHistoryEnabled && recentSearches.isNotEmpty()
-            if (showHistory) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.search_history_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { viewModel.clearRecentSearches() }) {
-                            Text(stringResource(R.string.search_history_clear))
-                        }
-                    }
-                    recentSearches.forEach { recent ->
-                        ListItem(
-                            headlineContent = { Text(recent, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingContent = {
-                                Icon(Icons.Default.History, contentDescription = null)
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { viewModel.removeRecentSearch(recent) }) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = stringResource(R.string.search_history_remove),
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    searchFocused = false
-                                    viewModel.selectRecentSearch(recent)
-                                },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            if (query.isNotBlank() || savedSearches.isNotEmpty()) {
+            val showRecentSearchesButton = searchHistoryEnabled && recentSearches.isNotEmpty()
+            if (query.isNotBlank() || savedSearches.isNotEmpty() || showRecentSearchesButton) {
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -278,6 +227,17 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    if (showRecentSearchesButton) {
+                        TextButton(onClick = { showRecentSearchesDialog = true }) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.search_history_title))
+                        }
+                    }
                     if (query.isNotBlank()) {
                         TextButton(
                             onClick = {
@@ -460,6 +420,69 @@ fun SearchScreen(
             ) {
                 DatePicker(state = datePickerState)
             }
+        }
+
+        if (showRecentSearchesDialog) {
+            AlertDialog(
+                onDismissRequest = { showRecentSearchesDialog = false },
+                title = { Text(stringResource(R.string.search_history_title)) },
+                text = {
+                    Column {
+                        if (recentSearches.isEmpty()) {
+                            Text(stringResource(R.string.search_history_empty))
+                        }
+                        recentSearches.forEach { recent ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showRecentSearchesDialog = false
+                                        viewModel.selectRecentSearch(recent)
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Default.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = recent,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { viewModel.removeRecentSearch(recent) },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.search_history_remove),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.clearRecentSearches()
+                            showRecentSearchesDialog = false
+                        },
+                    ) {
+                        Text(stringResource(R.string.search_history_clear))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRecentSearchesDialog = false }) {
+                        Text(stringResource(R.string.done))
+                    }
+                },
+            )
         }
 
         if (showSaveSearchDialog) {

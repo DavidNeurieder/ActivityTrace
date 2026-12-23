@@ -31,6 +31,7 @@
     <string name="search_history_title">Recent searches</string>
     <string name="search_history_clear">Clear</string>
     <string name="search_history_remove">Remove from history</string>
+    <string name="search_history_empty">No recent searches.</string>
     <string name="date_pick_day">Pick a day…</string>
     <string name="ok">OK</string>
     <string name="saved_search_save">Save search</string>

@@ -279,6 +279,30 @@ class SearchScreenTest {
     }
 
     @Test
+    fun recentSearchesAreBehindAButton() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("activity_trace", 0).edit()
+            .putString("search_history_json", "[\"hello world\"]")
+            .putBoolean("search_history_enabled", true)
+            .apply()
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            MaterialTheme {
+                SearchScreen(viewModel, onNavigateToSettings = {})
+            }
+        }
+
+        // The history is not rendered inline on the main page.
+        composeTestRule.onNodeWithText("hello world").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("Recent searches").performClick()
+        composeTestRule.onNodeWithText("hello world").performClick()
+        composeTestRule.waitForIdle()
+
+        assertTrue(viewModel.query.value == "hello world")
+    }
+
+    @Test
     fun savedSearchChipAppliesItsQuery() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val savedSearchDao = ActivityTraceDatabase.getInstance(app).savedSearchDao()
