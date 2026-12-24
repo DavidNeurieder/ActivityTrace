@@ -30,7 +30,7 @@ python3 build_and_test.py   # automate full CI workflow
 - Compose BOM 2026.09.00 (Material 3, dynamic color); the Compose compiler now comes from the Kotlin Compose plugin, not `composeOptions.kotlinCompilerExtensionVersion`
 - Room 2.8.5 + KSP for codegen
 - WorkManager 2.12.0 (scheduled retention cleanup)
-- SQLCipher 4.19.1 (net.zetetic:sqlcipher-android); androidx.sqlite 2.7.1 (the old 2.4.0 force hack was only needed to keep Kotlin 1.9 metadata happy and is gone)
+- SQLCipher 4.22.0 (net.zetetic:sqlcipher-android); androidx.sqlite 2.7.1 (the old 2.4.0 force hack was only needed to keep Kotlin 1.9 metadata happy and is gone)
 - FTS5 table created via Room callback (not Room annotation, due to KSP resolution order)
 - Search uses SQL LIKE `%keyword%` (substring match, no FTS5); FTS5 table retained for content sync triggers
 

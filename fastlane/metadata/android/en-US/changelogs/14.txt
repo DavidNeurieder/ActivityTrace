@@ -12,3 +12,4 @@ Privacy:
 - Widget previews are opt-in; optional screenshot blocking
 - Blocked apps apply immediately
 - Bounded, safer backup restores with legacy duplicate fixes
+- SQLCipher 4.22.0 (SQLite 3.55) fixes CVE-2026-119375

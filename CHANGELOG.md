@@ -4,7 +4,7 @@
 
 ### New
 - Saved searches: save the current query, then run, pin, rename or delete it from the search screen
-- Recent searches: the last 20 executed queries are kept on-device and offered when the search field is focused and empty. History can be cleared or disabled, and query text is never logged
+- Recent searches: the last 20 executed queries are kept on-device and accessible from a Recent searches button. History can be cleared or disabled, and query text is never logged
 - Pause capture: a switch in Settings (and a Quick Settings tile) stops new notification, accessibility and file-indexing captures without touching existing data or retention
 - Capture diagnostics: captured/bookmarked counts, database size, last capture per source and error-log count, without exposing captured content
 - Pick a day directly from the date filter
@@ -17,6 +17,7 @@
 - Restores from untrusted backups are bounded by file size, per-record size and row count; stale plaintext staging files are removed at startup
 - The home-screen widget hides captured text unless explicitly enabled, and an optional setting blocks screenshots and recent-apps previews
 - CSV exports neutralize spreadsheet formulas, clipboard copies are marked sensitive on Android 13+, and opening an indexed file validates its stored URI
+- Upgraded SQLCipher to 4.22.0 (SQLite 3.55.0), fixing CVE-2026-119375 (WAL page-cache information disclosure) and other upstream SQLite issues
 
 ### Technical
 - Database schema v11 adds a `saved_searches` table (migration `MIGRATION_10_11`)
